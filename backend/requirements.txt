@@ -1,0 +1,12 @@
+fastapi==0.165.0
+uvicorn[standard]
+sqlalchemy==2.1.9
+alembic==1.20.1
+psycopg[binary]
+pydantic
+pydantic-settings
+argon2-cffi
+email-validator
+python-multipart
+pytest
+httpx

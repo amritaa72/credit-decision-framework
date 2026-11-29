@@ -1,0 +1,27 @@
+# Loophole and Design Correction Register
+
+Status vocabulary: **Identified → Approved → Implemented → Tested → Unresolved**.
+Stage 0 found no pre-existing code (repo = README, .gitignore, one empty notebook), so these are
+flaws in the *specification* corrected at design time, plus risks of the planned work.
+Items marked `[S1]` were implemented/tested in Stage 1; the rest are scheduled.
+
+| ID | Original condition | Problem | Remedy (and why) | Verification | Status |
+|---|---|---|---|---|---|
+| L01 | 22-feature set includes `personal_status_sex`, `foreign_worker`, `age`, `age_group` as inputs | Contradicts brief §6; direct-discrimination exposure; makes fairness audit circular | Operational schema excludes them (user-approved). `age` excluded by default pending legal review; will be trained with/without and the delta reported. Protected attributes go to an evaluation-only store + proxy-leakage test. Chosen over "drop all correlated columns", which loses signal and still proves nothing about fairness. | T05: API rejects these fields (422). *Proxy test: Stage 2.* | `[S1]` input side Tested; model side Scheduled |
+| L02 | SQLite acceptable | No roles, no grants, single writer: append-only audit and restricted access could only be documented, not enforced | PostgreSQL 16 (user-approved) with separate `cdf_owner` (migrations) and `cdf_app` (runtime, INSERT/SELECT-only on audit and data versions) roles | T19, T20 run as `cdf_app` and are refused; T22 concurrency | `[S1]` Tested |
+| L03 | Hash chain over audit events that might hold personal data | Conflicts with erasure/restriction; plain hash chains are recomputable by a DB admin | Events hold pseudonymous UUIDs/references only; HMAC with key held outside the DB; head export for tail-truncation | T18 (4 field tampers + deletion), T18b (limitation asserted), audit-no-PII test | `[S1]` Tested; head export automation Scheduled |
+| L04 | "Independent" human assessment shown next to model output | Automation/anchoring bias; brief itself warns against rubber-stamping | Two-step flow: officer records assessment from raw data first, model output revealed after; override/agreement rates monitored | *Stage 4* | Approved |
+| L05 | Reassess corrected data "with the approved model" | Confounds effect of correction with effect of a new model | Run original-version-on-corrected-data AND current-version-on-corrected-data, label both | *Stage 4* | Approved |
+| L06 | One status field for the whole lifecycle | Challenges/corrections loop back; `OUTCOME_RECORDED` is not terminal | Three small state machines (application, case review, rights request); table-driven; each transition audited. Application machine done. | T16 enumerates all 196 (src,dst,role) combos; T16b | `[S1]` application machine Tested |
+| L07 | Model artefacts loaded from disk | Pickle/joblib can execute code; dependency drift breaks reproduction | Checksum verified against registry before load; lockfile + env recorded per release; SHAP background set stored with model | *Stage 2* | Approved |
+| L08 | SHAP on 66 one-hot columns, explained per field | Attributions don't map to applicant-facing fields | Aggregate attributions to original fields; state units; additivity check; templated text from actual values | *Stage 2* | Approved |
+| L09 | Preliminary metrics (76% acc, 41.67% recall) from a notebook not in the repo | Unverifiable; single 200-row split with 60 positives → wide interval (recall ≈ 30–54%) | Recompute from raw data; repeated stratified CV + bootstrap CIs; documented threshold policy | *Stage 2* | Approved |
+| L10 | Feature selection one-hot level, one inner fold, differences of a single record | Noise; and dropping one-hot columns does not remove an input field, so nothing is minimised | Select at original-field level inside nested CV; 1-SE rule; report fairness delta | *Stage 2* | Approved |
+| L11 | Subgroup fairness on 1,000 rows | Tiny groups → unreliable rates | Report n, bootstrap CIs, suppress tiny groups; label as screening | *Stage 2* | Approved |
+| L12 | Brief omits SCHUFA (CJEU C-634/21) and the EU AI Act | Score generation itself can be an Art. 22 decision; credit scoring is high-risk under the AI Act | Add both to compliance matrix as REQUIRES_LEGAL_OR_ORGANISATIONAL_VALIDATION (recalled from memory — verify) | *Stage 5* | Approved |
+| L13 | Monitoring on synthetic traffic | No ground truth → performance drift unmeasurable; low statistical power | Label demos "simulated"; use simulated labels only in failure tests | *Stage 5* | Approved |
+| L14 | Whole brief in one build | Untested sprawl risk | Vertical slice first, stage gates | This report | In progress |
+| L15 | `.gitignore` lacked model/data/dump patterns (found in Stage 0) | Artefacts or applicant data could be committed | Patterns added | T30 scans tracked files for secret patterns | `[S1]` Implemented (T30 is a pattern scan, not proof) |
+| L16 | *New:* naive "failed login" logging would store e-mail | Personal data in an immutable log | Failure events carry no identifier | audit-no-PII test (covers registration/application events) | `[S1]` Implemented |
+| L17 | *New:* ownership failures return 403 | Reveals that another user's record exists | Return 404 for foreign records | T06 | `[S1]` Tested |
+| L18 | *Open:* what state does an application enter if the model is unavailable at VALIDATING? | Brief says never fabricate a prediction; the state machine has no failure edge yet | Add `VALIDATING → PENDING_MANUAL_ASSESSMENT` (no model output) in Stage 2 | *Stage 2* | Identified |

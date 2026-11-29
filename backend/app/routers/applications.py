@@ -1,0 +1,94 @@
+import json
+from fastapi import APIRouter, Depends, Header, HTTPException
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+from .. import audit
+from ..db import get_db
+from ..deps import CurrentUser, require_roles
+from ..schemas import ApplicationData, FEATURE_SCHEMA_VERSION
+from ..state_machine import Actor, IllegalTransition, apply_transition
+
+router = APIRouter(prefix="/applications", tags=["applicant"])
+applicant_only = require_roles("applicant")
+
+_COLS = """a.id,a.status,a.current_version_no,a.created_at,v.data,v.feature_schema_version"""
+_JOIN = """FROM applications a JOIN application_data_versions v
+           ON v.application_id=a.id AND v.version_no=a.current_version_no"""
+
+
+def _out(r):
+    return {"id": str(r[0]), "status": r[1], "data_version": r[2], "created_at": r[3].isoformat(),
+            "data": r[4], "feature_schema_version": r[5],
+            "note": "Prototype: a model risk estimate, not a lending decision."}
+
+
+def _own(db, app_id, user):
+    # 404 (not 403) for someone else's record: do not reveal that the id exists.
+    r = db.execute(text(f"SELECT {_COLS} {_JOIN} WHERE a.id=:i AND a.applicant_id=:u"),
+                   {"i": app_id, "u": user.id}).first()
+    if not r:
+        raise HTTPException(404, "Application not found")
+    return r
+
+
+@router.post("", status_code=201)
+def create(data: ApplicationData, idempotency_key: str | None = Header(default=None, max_length=100),
+           user: CurrentUser = Depends(applicant_only), db: Session = Depends(get_db)):
+    if idempotency_key:  # replayed request returns the original, never a duplicate
+        r = db.execute(text(f"SELECT {_COLS} {_JOIN} WHERE a.applicant_id=:u AND a.idempotency_key=:k"),
+                       {"u": user.id, "k": idempotency_key}).first()
+        if r:
+            return _out(r)
+    try:
+        aid = db.execute(text("INSERT INTO applications(applicant_id,status,idempotency_key) "
+                              "VALUES(:u,'DRAFT',:k) RETURNING id"), {"u": user.id, "k": idempotency_key}).scalar()
+        db.execute(text("""INSERT INTO application_data_versions(application_id,version_no,data,
+                           feature_schema_version,created_by,reason)
+                           VALUES(:a,1,CAST(:d AS jsonb),:f,:u,'initial submission')"""),
+                   {"a": aid, "d": json.dumps(data.model_dump()), "f": FEATURE_SCHEMA_VERSION, "u": user.id})
+        audit.record(db, actor_id=user.id, actor_role="applicant", action="application.created",
+                     entity_type="application", entity_id=aid,
+                     payload={"data_version": 1, "feature_schema": FEATURE_SCHEMA_VERSION})
+        db.commit()
+    except IntegrityError:  # concurrent duplicate with same idempotency key
+        db.rollback()
+        r = db.execute(text(f"SELECT {_COLS} {_JOIN} WHERE a.applicant_id=:u AND a.idempotency_key=:k"),
+                       {"u": user.id, "k": idempotency_key}).first()
+        if r:
+            return _out(r)
+        raise
+    return _out(_own(db, aid, user))
+
+
+@router.get("")
+def list_own(user: CurrentUser = Depends(applicant_only), db: Session = Depends(get_db)):
+    rows = db.execute(text(f"SELECT {_COLS} {_JOIN} WHERE a.applicant_id=:u ORDER BY a.created_at DESC"),
+                      {"u": user.id}).all()
+    return [_out(r) for r in rows]
+
+
+@router.get("/{app_id}")
+def get_own(app_id: str, user: CurrentUser = Depends(applicant_only), db: Session = Depends(get_db)):
+    return _out(_own(db, _uuid(app_id), user))
+
+
+@router.post("/{app_id}/submit")
+def submit(app_id: str, user: CurrentUser = Depends(applicant_only), db: Session = Depends(get_db)):
+    aid = _uuid(app_id)
+    _own(db, aid, user)  # ownership check BEFORE any state change
+    try:
+        apply_transition(db, aid, "SUBMITTED", Actor(user.id, "applicant"))
+        db.commit()
+    except IllegalTransition as e:
+        db.rollback()
+        raise HTTPException(409, str(e))
+    return _out(_own(db, aid, user))
+
+
+def _uuid(v: str):
+    import uuid
+    try:
+        return uuid.UUID(v)
+    except ValueError:
+        raise HTTPException(404, "Application not found")

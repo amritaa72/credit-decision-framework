@@ -1,0 +1,85 @@
+import os, subprocess, sys, uuid
+import pytest
+from sqlalchemy import create_engine, text
+
+for v in ("DATABASE_URL", "OWNER_DATABASE_URL", "AUDIT_HMAC_KEY"):
+    assert os.environ.get(v), f"{v} must be set (see .env.example); tests run against real PostgreSQL"
+assert os.environ["DATABASE_URL"].rstrip("/").endswith("_test"), "refusing to run tests on a non-test database"
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+
+from fastapi.testclient import TestClient  # noqa: E402
+from app.main import app  # noqa: E402
+from app.security import limiter  # noqa: E402
+
+BACKEND = os.path.dirname(os.path.dirname(__file__))
+PW = "correct-horse-battery"  # synthetic test credential
+
+
+def alembic(*args):
+    subprocess.run([sys.executable, "-m", "alembic", "-c", "alembic.ini", *args], cwd=BACKEND, check=True,
+                   env=os.environ)
+
+
+def fresh_db():
+    owner = create_engine(os.environ["OWNER_DATABASE_URL"])
+    with owner.begin() as c:
+        c.execute(text("DROP TABLE IF EXISTS audit_events, application_data_versions, applications, sessions, users, alembic_version CASCADE"))
+        c.execute(text("DROP FUNCTION IF EXISTS audit_events_immutable()"))
+    alembic("upgrade", "head")
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _schema():
+    fresh_db()
+
+
+@pytest.fixture(autouse=True)
+def _reset_limiter():
+    limiter.reset()
+
+
+@pytest.fixture
+def client():
+    return TestClient(app, raise_server_exceptions=False)
+
+
+@pytest.fixture
+def owner_engine():
+    return create_engine(os.environ["OWNER_DATABASE_URL"])
+
+
+@pytest.fixture
+def app_engine():
+    return create_engine(os.environ["DATABASE_URL"])
+
+
+def email():
+    return f"{uuid.uuid4().hex[:10]}@example.com"
+
+
+def register_login(client, role="applicant", owner_engine=None):
+    e = email()
+    if role == "applicant":
+        assert client.post("/auth/register", json={"email": e, "password": PW}).status_code == 201
+    else:  # officers/admins are provisioned by an admin; tests insert via an admin account
+        admin_tok = _admin_token(client, owner_engine)
+        r = client.post("/admin/users", json={"email": e, "password": PW, "role": role},
+                        headers={"Authorization": f"Bearer {admin_tok}"})
+        assert r.status_code == 201, r.text
+    r = client.post("/auth/login", json={"email": e, "password": PW})
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}, e
+
+
+def _admin_token(client, owner_engine):
+    from app.security import hash_password
+    e = email()
+    with owner_engine.begin() as c:  # bootstrap path = DB owner, mirrors scripts/create_admin.py
+        c.execute(text("INSERT INTO users(email,password_hash,role) VALUES(:e,:p,'admin')"),
+                  {"e": e, "p": hash_password(PW)})
+    return client.post("/auth/login", json={"email": e, "password": PW}).json()["access_token"]
+
+
+GOOD = {"duration": 24, "credit_amount": 3500, "installment_rate": 2, "residents_since": 2,
+        "existing_credits": 1, "maintenance_dependents": 1, "checking_status": "A12",
+        "credit_history": "A32", "purpose": "A43"}

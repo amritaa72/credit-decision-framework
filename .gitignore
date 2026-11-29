@@ -218,3 +218,14 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- project-specific (added Stage 1): artefacts, data and local state must never be committed
+*.joblib
+*.pkl
+*.pickle
+mlruns/
+data/raw/
+data/private/
+*.dump
+*.sql.gz
+backups/

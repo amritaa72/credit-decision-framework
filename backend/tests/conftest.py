@@ -14,6 +14,34 @@ from app.security import limiter  # noqa: E402
 BACKEND = os.path.dirname(os.path.dirname(__file__))
 PW = "correct-horse-battery"  # synthetic test credential
 
+# ── Minimal valid Home Credit application (all required fields, sensible values) ──
+GOOD = {
+    "NAME_CONTRACT_TYPE": "Cash loans",
+    "AMT_CREDIT": 250000.0,
+    "AMT_INCOME_TOTAL": 135000.0,
+    "AMT_ANNUITY": 15000.0,
+    "AMT_GOODS_PRICE": 220000.0,
+    "FLAG_OWN_CAR": "N",
+    "FLAG_OWN_REALTY": "Y",
+    "OWN_CAR_AGE": None,
+    "CNT_CHILDREN": 0,
+    "CNT_FAM_MEMBERS": 2.0,
+    "NAME_FAMILY_STATUS": "Married",
+    "NAME_INCOME_TYPE": "Working",
+    "DAYS_EMPLOYED": -1800.0,
+    "OCCUPATION_TYPE": "Laborers",
+    "ORGANIZATION_TYPE": "Business Entity Type 3",
+    "NAME_EDUCATION_TYPE": "Secondary / secondary special",
+    "NAME_HOUSING_TYPE": "House / apartment",
+    "DAYS_ID_PUBLISH": -2000.0,
+    "FLAG_WORK_PHONE": 1,
+    "FLAG_PHONE": 0,
+    "FLAG_EMAIL": 0,
+    "REGION_RATING_CLIENT": 2,
+    "REG_CITY_NOT_WORK_CITY": 0,
+    "LIVE_CITY_NOT_WORK_CITY": 0,
+}
+
 
 def alembic(*args):
     subprocess.run([sys.executable, "-m", "alembic", "-c", "alembic.ini", *args], cwd=BACKEND, check=True,
@@ -23,7 +51,9 @@ def alembic(*args):
 def fresh_db():
     owner = create_engine(os.environ["OWNER_DATABASE_URL"])
     with owner.begin() as c:
-        c.execute(text("DROP TABLE IF EXISTS audit_events, application_data_versions, applications, sessions, users, alembic_version CASCADE"))
+        c.execute(text("DROP TABLE IF EXISTS explanations, model_predictions, model_releases, "
+                       "audit_events, application_data_versions, applications, sessions, users, "
+                       "alembic_version CASCADE"))
         c.execute(text("DROP FUNCTION IF EXISTS audit_events_immutable()"))
     alembic("upgrade", "head")
 
@@ -78,8 +108,3 @@ def _admin_token(client, owner_engine):
         c.execute(text("INSERT INTO users(email,password_hash,role) VALUES(:e,:p,'admin')"),
                   {"e": e, "p": hash_password(PW)})
     return client.post("/auth/login", json={"email": e, "password": PW}).json()["access_token"]
-
-
-GOOD = {"duration": 24, "credit_amount": 3500, "installment_rate": 2, "residents_since": 2,
-        "existing_credits": 1, "maintenance_dependents": 1, "checking_status": "A12",
-        "credit_history": "A32", "purpose": "A43"}

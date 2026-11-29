@@ -1,10 +1,10 @@
-fastapi==0.165.0
+fastapi==0.162.5
 uvicorn[standard]
-sqlalchemy==2.1.9
+sqlalchemy==2.0.58
 alembic==1.20.1
 psycopg[binary]
-pydantic
-pydantic-settings
+pydantic==2.14.4
+pydantic-settings==2.15.0
 argon2-cffi
 email-validator
 python-multipart

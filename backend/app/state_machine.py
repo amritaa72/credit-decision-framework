@@ -5,8 +5,11 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 from . import audit
 
-STATES = ["DRAFT", "SUBMITTED", "VALIDATING", "RISK_ASSESSED",
-          "PENDING_HUMAN_REVIEW", "HUMAN_REVIEW_IN_PROGRESS", "OUTCOME_RECORDED"]
+STATES = [
+    "DRAFT", "SUBMITTED", "VALIDATING", "RISK_ASSESSED",
+    "PENDING_HUMAN_REVIEW", "HUMAN_REVIEW_IN_PROGRESS", "OUTCOME_RECORDED",
+    "PENDING_MANUAL_ASSESSMENT",   # L18: model unavailable / explanation failure → manual path
+]
 
 # (source, destination) -> roles allowed to trigger it.  Challenge/correction flows are
 # deliberately NOT here (separate state machines, Stage 4) so this one stays simple.
@@ -14,7 +17,9 @@ TRANSITIONS: dict[tuple[str, str], set[str]] = {
     ("DRAFT", "SUBMITTED"): {"applicant"},
     ("SUBMITTED", "VALIDATING"): {"system"},
     ("VALIDATING", "RISK_ASSESSED"): {"system"},
+    ("VALIDATING", "PENDING_MANUAL_ASSESSMENT"): {"system"},        # L18: no model output produced
     ("RISK_ASSESSED", "PENDING_HUMAN_REVIEW"): {"system"},
+    ("PENDING_MANUAL_ASSESSMENT", "HUMAN_REVIEW_IN_PROGRESS"): {"officer"},  # L18 manual path
     ("PENDING_HUMAN_REVIEW", "HUMAN_REVIEW_IN_PROGRESS"): {"officer"},
     ("HUMAN_REVIEW_IN_PROGRESS", "OUTCOME_RECORDED"): {"officer"},
 }

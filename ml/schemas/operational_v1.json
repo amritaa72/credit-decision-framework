@@ -1,0 +1,287 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "version": "operational-v1",
+  "description": "Home Credit Default Risk — operational feature schema v1. This is the single source of truth for field definitions. The Pydantic model (backend/app/schemas.py), training pipeline, and model registry all reference this file. Verified against application_train.csv on 2026-11-29.",
+  "protected_attributes": {
+    "note": "These fields are EXCLUDED from operational inputs. They are stored in a separate evaluation-only structure used ONLY for fairness reporting and proxy-leakage testing.",
+    "fields": ["CODE_GENDER", "DAYS_BIRTH"]
+  },
+  "ext_source_exclusion": {
+    "note": "EXT_SOURCE_1/2/3 are excluded from the operational model by default (undocumented 0-1 scores; applicants cannot verify them). A with-EXT_SOURCE benchmark model is trained separately and results reported honestly.",
+    "fields": ["EXT_SOURCE_1", "EXT_SOURCE_2", "EXT_SOURCE_3"]
+  },
+  "derived_fields": {
+    "note": "These are computed server-side from submitted fields. Clients may NOT submit them (extra=forbid). Derivations are defined in ml/features/derived.py.",
+    "fields": ["CREDIT_INCOME_RATIO", "ANNUITY_INCOME_RATIO", "CREDIT_GOODS_RATIO"]
+  },
+  "operational_fields": [
+    {
+      "name": "NAME_CONTRACT_TYPE",
+      "type": "categorical",
+      "categories": ["Cash loans", "Revolving loans"],
+      "nullable": false,
+      "applicant_suppliable": true,
+      "proxy_risk": "low",
+      "description": "Whether the loan is a cash loan or revolving credit."
+    },
+    {
+      "name": "AMT_INCOME_TOTAL",
+      "type": "float",
+      "min": 0,
+      "max": 10000000,
+      "nullable": false,
+      "applicant_suppliable": true,
+      "proxy_risk": "medium",
+      "description": "Declared annual income of the client in currency units."
+    },
+    {
+      "name": "AMT_CREDIT",
+      "type": "float",
+      "min": 0,
+      "max": 10000000,
+      "nullable": false,
+      "applicant_suppliable": true,
+      "proxy_risk": "low",
+      "description": "Credit amount requested."
+    },
+    {
+      "name": "AMT_ANNUITY",
+      "type": "float",
+      "min": 0,
+      "max": 1000000,
+      "nullable": true,
+      "applicant_suppliable": true,
+      "proxy_risk": "low",
+      "description": "Loan annuity (monthly payment amount)."
+    },
+    {
+      "name": "AMT_GOODS_PRICE",
+      "type": "float",
+      "min": 0,
+      "max": 10000000,
+      "nullable": true,
+      "applicant_suppliable": true,
+      "proxy_risk": "low",
+      "description": "Price of goods for which loan is given (consumer loans). May be null for cash loans."
+    },
+    {
+      "name": "FLAG_OWN_CAR",
+      "type": "categorical",
+      "categories": ["Y", "N"],
+      "nullable": false,
+      "applicant_suppliable": true,
+      "proxy_risk": "medium",
+      "description": "Whether the client owns a car."
+    },
+    {
+      "name": "FLAG_OWN_REALTY",
+      "type": "categorical",
+      "categories": ["Y", "N"],
+      "nullable": false,
+      "applicant_suppliable": true,
+      "proxy_risk": "medium",
+      "description": "Whether the client owns a house or flat."
+    },
+    {
+      "name": "CNT_CHILDREN",
+      "type": "int",
+      "min": 0,
+      "max": 20,
+      "nullable": false,
+      "applicant_suppliable": true,
+      "proxy_risk": "high",
+      "proxy_note": "Correlated with gender in the dataset. Include in proxy-leakage test.",
+      "description": "Number of children the client has."
+    },
+    {
+      "name": "CNT_FAM_MEMBERS",
+      "type": "float",
+      "min": 1,
+      "max": 20,
+      "nullable": true,
+      "applicant_suppliable": true,
+      "proxy_risk": "high",
+      "proxy_note": "Correlated with gender. Include in proxy-leakage test.",
+      "description": "Total family members (including client)."
+    },
+    {
+      "name": "NAME_INCOME_TYPE",
+      "type": "categorical",
+      "categories": [
+        "Working", "State servant", "Commercial associate", "Pensioner",
+        "Unemployed", "Student", "Businessman", "Maternity leave"
+      ],
+      "nullable": false,
+      "applicant_suppliable": true,
+      "proxy_risk": "high",
+      "proxy_note": "Maternity leave is strongly gender-correlated. Include in proxy-leakage test.",
+      "description": "Client income type."
+    },
+    {
+      "name": "NAME_EDUCATION_TYPE",
+      "type": "categorical",
+      "categories": [
+        "Lower secondary", "Secondary / secondary special",
+        "Incomplete higher", "Higher education", "Academic degree"
+      ],
+      "nullable": false,
+      "applicant_suppliable": true,
+      "proxy_risk": "high",
+      "proxy_note": "May correlate with gender in certain cohorts. Include in proxy-leakage test.",
+      "description": "Highest education level achieved."
+    },
+    {
+      "name": "NAME_FAMILY_STATUS",
+      "type": "categorical",
+      "categories": [
+        "Single / not married", "Married", "Civil marriage",
+        "Widow", "Separated", "Unknown"
+      ],
+      "nullable": false,
+      "applicant_suppliable": true,
+      "proxy_risk": "high",
+      "proxy_note": "Correlated with gender. Include in proxy-leakage test.",
+      "description": "Marital / family status."
+    },
+    {
+      "name": "NAME_HOUSING_TYPE",
+      "type": "categorical",
+      "categories": [
+        "House / apartment", "Rented apartment", "With parents",
+        "Municipal apartment", "Office apartment", "Co-op apartment"
+      ],
+      "nullable": false,
+      "applicant_suppliable": true,
+      "proxy_risk": "low",
+      "description": "Current housing situation."
+    },
+    {
+      "name": "DAYS_EMPLOYED",
+      "type": "float",
+      "min": -30000,
+      "max": 0,
+      "nullable": true,
+      "applicant_suppliable": true,
+      "proxy_risk": "low",
+      "special": "DAYS_EMPLOYED=365243 is a placeholder for 'not employed / pensioner'; treated as missing (None) in preprocessing.",
+      "description": "Days before application the person started current employment (negative integer). 365243 means unemployed/pensioner — treated as missing."
+    },
+    {
+      "name": "OCCUPATION_TYPE",
+      "type": "categorical",
+      "categories": [
+        "Laborers", "Core staff", "Accountants", "Managers", "Drivers",
+        "Sales staff", "Cleaning staff", "Cooking staff", "Private service staff",
+        "Medicine staff", "Security staff", "High skill tech staff",
+        "Waiters/barmen staff", "Low-skill Laborers", "Realty agents",
+        "Secretaries", "IT staff", "HR staff"
+      ],
+      "nullable": true,
+      "applicant_suppliable": true,
+      "proxy_risk": "high",
+      "proxy_note": "Occupation is strongly gender-segregated. Include in proxy-leakage test.",
+      "description": "Occupation type. May be missing (not provided)."
+    },
+    {
+      "name": "ORGANIZATION_TYPE",
+      "type": "categorical",
+      "categories": [
+        "Business Entity Type 3", "School", "Government", "Religion",
+        "Other", "XNA", "Electricity", "Medicine", "Business Entity Type 2",
+        "Self-employed", "Transport: type 2", "Construction",
+        "Housing", "Kindergarten", "Trade: type 7", "Industry: type 11",
+        "Military", "Services", "Security Ministries", "Transport: type 4",
+        "Trade: type 3", "Industry: type 9", "Industry: type 3",
+        "Security", "Trade: type 6", "Industry: type 2", "Transport: type 3",
+        "Industry: type 7", "Postal", "Industry: type 4", "Agriculture",
+        "Restaurant", "Culture", "Hotel", "Industry: type 1", "Police",
+        "Industry: type 10", "Emergency", "Legal Services", "Advertising",
+        "Trade: type 1", "Cleaning", "Industry: type 5", "Telecom",
+        "Industry: type 12", "Trade: type 2", "Bank", "Insurance",
+        "Trade: type 4", "Realtor", "Mobile", "Industry: type 6",
+        "Industry: type 8", "Transport: type 1", "Trade: type 5",
+        "Industry: type 13"
+      ],
+      "nullable": false,
+      "applicant_suppliable": true,
+      "proxy_risk": "high",
+      "proxy_note": "Correlated with gender/geography. Include in proxy-leakage test.",
+      "description": "Type of organisation where client works."
+    },
+    {
+      "name": "DAYS_ID_PUBLISH",
+      "type": "float",
+      "min": -30000,
+      "max": 0,
+      "nullable": false,
+      "applicant_suppliable": true,
+      "proxy_risk": "low",
+      "description": "Days before application the client changed their identity document (negative)."
+    },
+    {
+      "name": "FLAG_WORK_PHONE",
+      "type": "int",
+      "categories": [0, 1],
+      "nullable": false,
+      "applicant_suppliable": true,
+      "proxy_risk": "low",
+      "description": "Whether client provided a work phone (1=yes)."
+    },
+    {
+      "name": "FLAG_PHONE",
+      "type": "int",
+      "categories": [0, 1],
+      "nullable": false,
+      "applicant_suppliable": true,
+      "proxy_risk": "low",
+      "description": "Whether client provided a home phone (1=yes)."
+    },
+    {
+      "name": "FLAG_EMAIL",
+      "type": "int",
+      "categories": [0, 1],
+      "nullable": false,
+      "applicant_suppliable": true,
+      "proxy_risk": "low",
+      "description": "Whether client provided an email (1=yes)."
+    },
+    {
+      "name": "REGION_RATING_CLIENT",
+      "type": "int",
+      "categories": [1, 2, 3],
+      "nullable": false,
+      "applicant_suppliable": true,
+      "proxy_risk": "medium",
+      "proxy_note": "Geographic proxy risk varies; include in proxy-leakage test.",
+      "description": "Our rating of the region where client lives (1=best, 3=worst)."
+    },
+    {
+      "name": "REG_CITY_NOT_WORK_CITY",
+      "type": "int",
+      "categories": [0, 1],
+      "nullable": false,
+      "applicant_suppliable": true,
+      "proxy_risk": "low",
+      "description": "Whether registration city differs from work city."
+    },
+    {
+      "name": "LIVE_CITY_NOT_WORK_CITY",
+      "type": "int",
+      "categories": [0, 1],
+      "nullable": false,
+      "applicant_suppliable": true,
+      "proxy_risk": "low",
+      "description": "Whether city of living differs from work city."
+    },
+    {
+      "name": "OWN_CAR_AGE",
+      "type": "float",
+      "min": 0,
+      "max": 100,
+      "nullable": true,
+      "applicant_suppliable": true,
+      "proxy_risk": "low",
+      "description": "Age of client's car in years. Null if FLAG_OWN_CAR=N."
+    }
+  ]
+}

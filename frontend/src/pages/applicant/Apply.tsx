@@ -10,8 +10,9 @@
  */
 import { useState, useId } from 'react'
 import type { FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { applicantApi } from '../../api/client'
+import { BankHeader } from '../../components/BankHeader'
 
 type FieldConfig = {
   name: string
@@ -143,64 +144,81 @@ export default function Apply() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto p-6 space-y-6">
-      <h1 className="text-xl font-bold text-gray-800">New Credit Application</h1>
-
-      <div className="rounded-md bg-amber-50 border border-amber-300 p-3 text-sm text-amber-800">
-        <strong>⚠ Prototype system</strong> — Do not submit real personal data.
-        All fields correspond to the operational feature schema (v1).
-        Protected attributes (gender, age) are not collected.
-      </div>
-
-      <form onSubmit={handleSubmit} className="space-y-5">
-        {FIELDS.map((f) => (
-          <div key={f.name}>
-            <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor={`${uid}-${f.name}`}>
-              {f.label}
-            </label>
-            {f.type === 'select' ? (
-              <select
-                id={`${uid}-${f.name}`}
-                value={values[f.name] ?? ''}
-                onChange={(e) => set(f.name, e.target.value)}
-                className="w-full border rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
-              >
-                <option value="">Select…</option>
-                {f.options!.map((o) => <option key={o} value={o}>{o}</option>)}
-              </select>
-            ) : (
-              <input
-                id={`${uid}-${f.name}`}
-                type="number"
-                step={f.step}
-                min={f.min}
-                max={f.max}
-                value={values[f.name] ?? ''}
-                onChange={(e) => set(f.name, e.target.value)}
-                className="w-full border rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
-              />
-            )}
-            {f.hint && <p className="text-xs text-gray-400 mt-0.5">{f.hint}</p>}
-            {errors[f.name] && (
-              <p className="text-xs text-red-600 mt-0.5">{errors[f.name]}</p>
-            )}
+    <div className="min-h-screen bg-[#F4F6F9]">
+      <BankHeader />
+      <main className="max-w-4xl mx-auto p-6 space-y-6">
+        <div className="flex flex-wrap justify-between items-center gap-3">
+          <div>
+            <Link to="/dashboard" className="text-sm font-medium text-[#004C8F] hover:underline">
+              ← Back to My Applications
+            </Link>
+            <h1 className="text-2xl font-bold text-slate-900 mt-1">New Credit Application</h1>
           </div>
-        ))}
+          <span className="px-2.5 py-1 rounded bg-blue-50 border border-blue-200 text-[#004C8F] text-xs font-mono">
+            operational-v1
+          </span>
+        </div>
 
-        {submitError && (
-          <div className="rounded bg-red-50 border border-red-200 p-3 text-sm text-red-700">
-            {submitError}
+        <div className="rounded-md bg-amber-50 border border-amber-300 p-3 text-sm text-amber-900">
+          <strong>⚠ Prototype system</strong> — Do not submit real personal data.
+          All fields correspond to the operational feature schema (v1).
+          Protected attributes (gender, age) are not collected.
+        </div>
+
+        <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            {FIELDS.map((f) => (
+              <div key={f.name}>
+                <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1" htmlFor={`${uid}-${f.name}`}>
+                  {f.label}
+                </label>
+                {f.type === 'select' ? (
+                  <select
+                    id={`${uid}-${f.name}`}
+                    value={values[f.name] ?? ''}
+                    onChange={(e) => set(f.name, e.target.value)}
+                    className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#004C8F] focus:border-[#004C8F]"
+                  >
+                    <option value="">Select…</option>
+                    {f.options!.map((o) => <option key={o} value={o}>{o}</option>)}
+                  </select>
+                ) : (
+                  <input
+                    id={`${uid}-${f.name}`}
+                    type="number"
+                    step={f.step}
+                    min={f.min}
+                    max={f.max}
+                    value={values[f.name] ?? ''}
+                    onChange={(e) => set(f.name, e.target.value)}
+                    className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#004C8F] focus:border-[#004C8F]"
+                  />
+                )}
+                {f.hint && <p className="text-xs text-slate-400 mt-1">{f.hint}</p>}
+                {errors[f.name] && (
+                  <p className="text-xs text-red-600 mt-1 font-medium">{errors[f.name]}</p>
+                )}
+              </div>
+            ))}
           </div>
-        )}
 
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full bg-indigo-600 text-white py-2.5 rounded font-medium text-sm hover:bg-indigo-700 disabled:opacity-50"
-        >
-          {loading ? 'Saving…' : 'Save Draft'}
-        </button>
-      </form>
+          {submitError && (
+            <div className="rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700">
+              {submitError}
+            </div>
+          )}
+
+          <div className="pt-4 border-t border-slate-200 flex justify-end">
+            <button
+              type="submit"
+              disabled={loading}
+              className="bg-[#004C8F] text-white px-6 py-2.5 rounded-md font-semibold text-sm hover:bg-[#00386B] disabled:opacity-50 transition-colors"
+            >
+              {loading ? 'Saving Draft…' : 'Save Draft & Continue →'}
+            </button>
+          </div>
+        </form>
+      </main>
     </div>
   )
 }

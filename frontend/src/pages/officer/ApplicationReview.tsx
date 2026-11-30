@@ -15,6 +15,7 @@
 import { useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { officerApi } from '../../api/client'
+import { BankHeader } from '../../components/BankHeader'
 import { StatusBadge } from '../../components/StatusBadge'
 import { PrototypeDisclaimer } from '../../components/PrototypeDisclaimer'
 import { OfficerShapChart } from '../../components/OfficerShapChart'
@@ -114,13 +115,42 @@ export default function ApplicationReview() {
     }
   }
 
-  if (loading) return <div className="p-6 text-gray-500">Loading application…</div>
-  if (error && !app) return <div className="p-6 text-red-600">{error}</div>
+  if (loading) return (
+    <div className="min-h-screen bg-[#F4F6F9]">
+      <BankHeader />
+      <div className="max-w-4xl mx-auto p-6 text-slate-500">Loading application…</div>
+    </div>
+  )
+  if (error && !app) return (
+    <div className="min-h-screen bg-[#F4F6F9]">
+      <BankHeader />
+      <div className="max-w-4xl mx-auto p-6 text-red-600">{error}</div>
+    </div>
+  )
 
   return (
-    <div className="max-w-3xl mx-auto p-6 space-y-6">
-      <Link to="/officer" className="text-sm text-indigo-600 hover:underline">← Back to Queue</Link>
-      <PrototypeDisclaimer />
+    <div className="min-h-screen bg-[#F4F6F9]">
+      <BankHeader />
+      <main className="max-w-4xl mx-auto p-6 space-y-6">
+        <Link to="/officer" className="text-sm font-medium text-[#004C8F] hover:underline">
+          ← Back to Review Queue
+        </Link>
+        <PrototypeDisclaimer />
+
+        {/* Two-step workflow stepper */}
+        <div className="bg-white rounded-lg border border-slate-200 p-3 flex items-center justify-between text-xs font-semibold">
+          <span className={step === 'B' ? 'text-[#004C8F]' : 'text-emerald-700'}>
+            1. Independent Assessment {step !== 'B' && '✓'}
+          </span>
+          <span className="text-slate-300">→</span>
+          <span className={step === 'C' ? 'text-[#004C8F]' : step === 'D' || step === 'done' ? 'text-emerald-700' : 'text-slate-400'}>
+            2. Model &amp; SHAP Reveal {(step === 'D' || step === 'done') && '✓'}
+          </span>
+          <span className="text-slate-300">→</span>
+          <span className={step === 'D' ? 'text-[#004C8F]' : step === 'done' ? 'text-emerald-700' : 'text-slate-400'}>
+            3. Final Outcome {step === 'done' && '✓'}
+          </span>
+        </div>
 
       {/* Application data — always visible */}
       {app && (
@@ -272,11 +302,12 @@ export default function ApplicationReview() {
           <p className="text-sm text-green-700 mt-1">
             The applicant has been notified. The record is now immutable.
           </p>
-          <Link to="/officer" className="mt-4 inline-block text-indigo-600 hover:underline text-sm">
+        <Link to="/officer" className="mt-4 inline-block text-[#004C8F] font-semibold hover:underline text-sm">
             ← Return to Queue
           </Link>
         </div>
       )}
+      </main>
     </div>
   )
 }

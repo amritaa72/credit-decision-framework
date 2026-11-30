@@ -1,16 +1,14 @@
 /**
- * Applicant Dashboard — lists all applications with status badges and links.
+ * Applicant Dashboard — HDFC-inspired credit application overview.
  */
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { applicantApi, authApi } from '../../api/client'
-import { useAuth } from '../../context/AuthContext'
+import { Link } from 'react-router-dom'
+import { applicantApi } from '../../api/client'
+import { BankHeader } from '../../components/BankHeader'
 import { StatusBadge } from '../../components/StatusBadge'
 import type { Application } from '../../types'
 
 export default function ApplicantDashboard() {
-  const { logout } = useAuth()
-  const navigate = useNavigate()
   const [apps, setApps] = useState<Application[]>([])
   const [unread, setUnread] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -26,45 +24,58 @@ export default function ApplicantDashboard() {
       .finally(() => setLoading(false))
   }, [])
 
-  async function handleLogout() {
-    await authApi.logout().catch(() => {})
-    logout()
-    navigate('/login')
-  }
+  const inReviewCount = apps.filter((a) =>
+    ['SUBMITTED', 'VALIDATING', 'RISK_ASSESSED', 'PENDING_HUMAN_REVIEW', 'PENDING_MANUAL_ASSESSMENT', 'HUMAN_REVIEW_IN_PROGRESS'].includes(a.status)
+  ).length
+  const outcomeCount = apps.filter((a) => a.status === 'OUTCOME_RECORDED').length
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Nav */}
-      <nav className="bg-white border-b px-6 py-3 flex justify-between items-center">
-        <span className="font-semibold text-gray-800">Credit Decision Framework</span>
-        <div className="flex gap-4 items-center">
-          <Link to="/notifications" className="text-sm text-gray-600 hover:underline">
-            Notifications {unread > 0 && <span className="text-indigo-600 font-medium">({unread})</span>}
-          </Link>
-          <button onClick={handleLogout} className="text-sm text-red-600 hover:underline">
-            Log Out
-          </button>
-        </div>
-      </nav>
+    <div className="min-h-screen bg-[#F4F6F9]">
+      <BankHeader unreadCount={unread} />
 
-      <main className="max-w-3xl mx-auto p-6">
-        <div className="flex justify-between items-center mb-6">
-          <h1 className="text-xl font-bold text-gray-800">My Applications</h1>
+      <main className="max-w-5xl mx-auto p-6 space-y-6">
+        <div className="flex flex-wrap justify-between items-center gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">My Credit Applications</h1>
+            <p className="text-sm text-slate-500">
+              Track application status, manage versioned amendments, and view risk explanations.
+            </p>
+          </div>
           <Link
             to="/apply"
-            className="bg-indigo-600 text-white px-4 py-2 rounded text-sm font-medium hover:bg-indigo-700"
+            className="bg-[#004C8F] text-white px-5 py-2.5 rounded-md text-sm font-semibold hover:bg-[#00386B] shadow-sm transition-colors"
           >
-            + New Application
+            + New Credit Application
           </Link>
         </div>
 
-        {loading && <p className="text-gray-500 text-sm">Loading…</p>}
+        {/* Summary KPI Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
+            <p className="text-xs font-medium text-slate-500 uppercase">Total Applications</p>
+            <p className="text-2xl font-bold text-[#004C8F] mt-1">{apps.length}</p>
+          </div>
+          <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
+            <p className="text-xs font-medium text-slate-500 uppercase">In Review</p>
+            <p className="text-2xl font-bold text-slate-800 mt-1">{inReviewCount}</p>
+          </div>
+          <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
+            <p className="text-xs font-medium text-slate-500 uppercase">Completed</p>
+            <p className="text-2xl font-bold text-emerald-700 mt-1">{outcomeCount}</p>
+          </div>
+          <Link to="/notifications" className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm hover:border-[#004C8F] transition-colors">
+            <p className="text-xs font-medium text-slate-500 uppercase">Unread Alerts</p>
+            <p className="text-2xl font-bold text-[#ED1C24] mt-1">{unread}</p>
+          </Link>
+        </div>
+
+        {loading && <p className="text-slate-500 text-sm">Loading applications…</p>}
         {error && <p className="text-red-600 text-sm">{error}</p>}
 
         {!loading && apps.length === 0 && (
-          <div className="text-center py-12 text-gray-500">
-            <p>No applications yet.</p>
-            <Link to="/apply" className="mt-2 inline-block text-indigo-600 hover:underline text-sm">
+          <div className="bg-white rounded-lg border border-slate-200 text-center py-14 px-6 shadow-sm">
+            <p className="text-slate-600 font-medium">No credit applications yet.</p>
+            <Link to="/apply" className="mt-3 inline-block text-[#004C8F] hover:underline text-sm font-semibold">
               Submit your first application →
             </Link>
           </div>
@@ -72,31 +83,43 @@ export default function ApplicantDashboard() {
 
         <div className="space-y-3">
           {apps.map((app) => (
-            <div key={app.id} className="bg-white rounded-lg border p-4 flex justify-between items-center shadow-sm">
-              <div>
-                <p className="text-xs text-gray-400 font-mono">{app.id}</p>
-                <p className="text-sm text-gray-600 mt-0.5">
-                  Submitted: {new Date(app.created_at).toLocaleString()}
+            <div
+              key={app.id}
+              className="bg-white rounded-lg border border-slate-200 p-5 flex flex-wrap justify-between items-center gap-4 shadow-sm hover:border-[#004C8F]/50 transition-colors"
+            >
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-mono text-slate-400">{app.id}</span>
+                  <span className="px-2 py-0.5 rounded bg-blue-50 text-[#004C8F] text-xs font-semibold">
+                    v{app.data_version}
+                  </span>
+                </div>
+                <p className="text-sm font-medium text-slate-800">
+                  {String(app.data?.NAME_CONTRACT_TYPE ?? 'Credit Application')} · Loan ₹
+                  {Number(app.data?.AMT_CREDIT ?? 0).toLocaleString()}
                 </p>
-                <div className="mt-1.5">
+                <div className="flex items-center gap-3 pt-1">
                   <StatusBadge status={app.status} />
+                  <span className="text-xs text-slate-400">
+                    Created {new Date(app.created_at).toLocaleString()}
+                  </span>
                 </div>
               </div>
-              <div className="flex gap-2">
-                <Link
-                  to={`/applications/${app.id}`}
-                  className="text-sm text-indigo-600 hover:underline"
-                >
-                  View
-                </Link>
+              <div className="flex gap-3 items-center">
                 {['RISK_ASSESSED', 'PENDING_HUMAN_REVIEW', 'HUMAN_REVIEW_IN_PROGRESS', 'OUTCOME_RECORDED'].includes(app.status) && (
                   <Link
                     to={`/applications/${app.id}/explanation`}
-                    className="text-sm text-purple-600 hover:underline"
+                    className="px-3.5 py-1.5 rounded border border-purple-300 text-purple-700 text-xs font-semibold hover:bg-purple-50"
                   >
                     Explanation
                   </Link>
                 )}
+                <Link
+                  to={`/applications/${app.id}`}
+                  className="px-4 py-1.5 rounded bg-[#004C8F] text-white text-xs font-semibold hover:bg-[#00386B]"
+                >
+                  Open →
+                </Link>
               </div>
             </div>
           ))}

@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { applicantApi } from '../../api/client'
+import { BankHeader } from '../../components/BankHeader'
 import { StatusBadge } from '../../components/StatusBadge'
 import { VersionHistoryPanel } from '../../components/VersionHistoryPanel'
 import type { Application, ApplicationVersion } from '../../types'
@@ -120,137 +121,158 @@ export default function ApplicationStatus() {
     }
   }
 
-  if (error && !app) return <div className="p-6 text-red-600">{error}</div>
-  if (!app) return <div className="p-6 text-gray-500">Loading…</div>
+  if (error && !app) return (
+    <div className="min-h-screen bg-[#F4F6F9]">
+      <BankHeader />
+      <div className="max-w-4xl mx-auto p-6 text-red-600">{error}</div>
+    </div>
+  )
+  if (!app) return (
+    <div className="min-h-screen bg-[#F4F6F9]">
+      <BankHeader />
+      <div className="max-w-4xl mx-auto p-6 text-slate-500">Loading application…</div>
+    </div>
+  )
 
   return (
-    <div className="max-w-2xl mx-auto p-6 space-y-5">
-      <Link to="/dashboard" className="text-sm text-indigo-600 hover:underline">← Back to Dashboard</Link>
+    <div className="min-h-screen bg-[#F4F6F9]">
+      <BankHeader />
+      <main className="max-w-4xl mx-auto p-6 space-y-5">
+        <Link to="/dashboard" className="text-sm font-medium text-[#004C8F] hover:underline">
+          ← Back to My Applications
+        </Link>
 
-      <div className="bg-white rounded-lg border p-5 shadow-sm">
-        <div className="flex justify-between items-start">
-          <div>
-            <h1 className="text-lg font-bold text-gray-800 mb-1">Application Detail</h1>
-            <p className="text-xs text-gray-400 font-mono break-all">{app.id}</p>
+        <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
+          <div className="flex flex-wrap justify-between items-start gap-4">
+            <div>
+              <h1 className="text-xl font-bold text-slate-900 mb-1">Application Detail</h1>
+              <p className="text-xs text-slate-400 font-mono break-all">{app.id}</p>
+            </div>
+            <StatusBadge status={app.status} />
           </div>
-          <StatusBadge status={app.status} />
-        </div>
 
-        <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
-          <dt className="text-gray-500">Created</dt>
-          <dd className="text-gray-800">{new Date(app.created_at).toLocaleString()}</dd>
-          <dt className="text-gray-500">Schema</dt>
-          <dd className="text-gray-800 font-mono text-xs">{app.feature_schema_version}</dd>
-          <dt className="text-gray-500">Current Version</dt>
-          <dd className="text-gray-800 font-semibold">v{app.data_version}</dd>
-        </dl>
-
-        {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
-
-        <div className="mt-5 flex gap-3 flex-wrap">
-          {app.status === 'DRAFT' && (
-            <button
-              onClick={handleSubmit}
-              disabled={submitting}
-              className="bg-indigo-600 text-white px-4 py-2 rounded text-sm hover:bg-indigo-700 disabled:opacity-50"
-            >
-              {submitting ? 'Submitting…' : 'Submit Application'}
-            </button>
-          )}
-          {EXPLAINED_STATES.has(app.status) && (
-            <Link
-              to={`/applications/${app.id}/explanation`}
-              className="bg-purple-600 text-white px-4 py-2 rounded text-sm hover:bg-purple-700"
-            >
-              View Explanation
-            </Link>
-          )}
-          {app.status !== 'OUTCOME_RECORDED' && (
-            <button
-              type="button"
-              onClick={() => setEditing((v) => !v)}
-              className="border border-gray-300 text-gray-700 px-4 py-2 rounded text-sm hover:bg-gray-50"
-            >
-              {editing ? 'Cancel Amendment' : `+ Amend (Create v${app.data_version + 1})`}
-            </button>
-          )}
-        </div>
-
-        {editing && (
-          <form onSubmit={handleCreateVersion} className="mt-5 border-t pt-4 space-y-3">
-            <h2 className="text-sm font-semibold text-gray-800">
-              Create New Application Version (v{app.data_version + 1})
-            </h2>
-            <p className="text-xs text-gray-500">
-              Creates a new immutable version while preserving v1–v{app.data_version} in history.
-            </p>
-            <div className="grid grid-cols-3 gap-3">
-              <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">Loan Amount (₹)</label>
-                <input
-                  type="number"
-                  required
-                  min={1000}
-                  value={credit}
-                  onChange={(e) => setCredit(e.target.value)}
-                  className="w-full border rounded px-2.5 py-1.5 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">Annual Income (₹)</label>
-                <input
-                  type="number"
-                  required
-                  min={1}
-                  value={income}
-                  onChange={(e) => setIncome(e.target.value)}
-                  className="w-full border rounded px-2.5 py-1.5 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">Monthly Payment (₹)</label>
-                <input
-                  type="number"
-                  required
-                  min={100}
-                  value={annuity}
-                  onChange={(e) => setAnnuity(e.target.value)}
-                  className="w-full border rounded px-2.5 py-1.5 text-sm"
-                />
-              </div>
+          <dl className="mt-5 grid grid-cols-2 sm:grid-cols-3 gap-4 border-t border-slate-100 pt-4 text-sm">
+            <div>
+              <dt className="text-xs text-slate-500 uppercase">Created</dt>
+              <dd className="text-slate-800 font-medium mt-0.5">{new Date(app.created_at).toLocaleString()}</dd>
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">
-                Reason for new version (required)
-              </label>
-              <input
-                type="text"
-                required
-                minLength={3}
-                placeholder="e.g. Updated declared annual income after verification"
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                className="w-full border rounded px-2.5 py-1.5 text-sm"
-              />
+              <dt className="text-xs text-slate-500 uppercase">Schema</dt>
+              <dd className="text-slate-800 font-mono text-xs mt-1">{app.feature_schema_version}</dd>
             </div>
-            <button
-              type="submit"
-              disabled={savingVersion}
-              className="bg-indigo-600 text-white px-4 py-1.5 rounded text-sm hover:bg-indigo-700 disabled:opacity-50"
-            >
-              {savingVersion ? 'Saving…' : `Save Version v${app.data_version + 1}`}
-            </button>
-          </form>
-        )}
+            <div>
+              <dt className="text-xs text-slate-500 uppercase">Current Version</dt>
+              <dd className="text-[#004C8F] font-bold mt-0.5">v{app.data_version}</dd>
+            </div>
+          </dl>
 
-        {app.note && (
-          <p className="mt-4 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-3 py-2">
-            {app.note}
-          </p>
-        )}
-      </div>
+          {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
 
-      {versions.length > 0 && <VersionHistoryPanel versions={versions} />}
+          <div className="mt-5 flex gap-3 flex-wrap">
+            {app.status === 'DRAFT' && (
+              <button
+                onClick={handleSubmit}
+                disabled={submitting}
+                className="bg-[#004C8F] text-white px-5 py-2 rounded-md text-sm font-semibold hover:bg-[#00386B] disabled:opacity-50"
+              >
+                {submitting ? 'Submitting…' : 'Submit Application'}
+              </button>
+            )}
+            {EXPLAINED_STATES.has(app.status) && (
+              <Link
+                to={`/applications/${app.id}/explanation`}
+                className="bg-purple-700 text-white px-5 py-2 rounded-md text-sm font-semibold hover:bg-purple-800"
+              >
+                View Explanation
+              </Link>
+            )}
+            {app.status !== 'OUTCOME_RECORDED' && (
+              <button
+                type="button"
+                onClick={() => setEditing((v) => !v)}
+                className="border border-[#004C8F] text-[#004C8F] px-4 py-2 rounded-md text-sm font-semibold hover:bg-blue-50"
+              >
+                {editing ? 'Cancel Amendment' : `+ Amend (Create v${app.data_version + 1})`}
+              </button>
+            )}
+          </div>
+
+          {editing && (
+            <form onSubmit={handleCreateVersion} className="mt-5 border-t border-slate-200 pt-4 space-y-3">
+              <h2 className="text-sm font-semibold text-slate-800">
+                Create New Application Version (v{app.data_version + 1})
+              </h2>
+              <p className="text-xs text-slate-500">
+                Creates a new immutable version while preserving v1–v{app.data_version} in history.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">Loan Amount (₹)</label>
+                  <input
+                    type="number"
+                    required
+                    min={1000}
+                    value={credit}
+                    onChange={(e) => setCredit(e.target.value)}
+                    className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm focus:ring-2 focus:ring-[#004C8F]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">Annual Income (₹)</label>
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    value={income}
+                    onChange={(e) => setIncome(e.target.value)}
+                    className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm focus:ring-2 focus:ring-[#004C8F]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">Monthly Payment (₹)</label>
+                  <input
+                    type="number"
+                    required
+                    min={100}
+                    value={annuity}
+                    onChange={(e) => setAnnuity(e.target.value)}
+                    className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm focus:ring-2 focus:ring-[#004C8F]"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  Reason for new version (required)
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={3}
+                  placeholder="e.g. Updated declared annual income after verification"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm focus:ring-2 focus:ring-[#004C8F]"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={savingVersion}
+                className="bg-[#004C8F] text-white px-4 py-1.5 rounded text-sm font-semibold hover:bg-[#00386B] disabled:opacity-50"
+              >
+                {savingVersion ? 'Saving…' : `Save Version v${app.data_version + 1}`}
+              </button>
+            </form>
+          )}
+
+          {app.note && (
+            <p className="mt-4 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-3 py-2">
+              {app.note}
+            </p>
+          )}
+        </div>
+
+        {versions.length > 0 && <VersionHistoryPanel versions={versions} />}
+      </main>
     </div>
   )
 }

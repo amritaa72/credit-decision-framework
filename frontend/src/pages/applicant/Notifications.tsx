@@ -1,10 +1,10 @@
 /**
- * Applicant Notifications page — lists status/explanation/outcome notifications
- * and lets the applicant mark unread notifications as read.
+ * Applicant Notifications page — HDFC-styled notification inbox.
  */
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { applicantApi } from '../../api/client'
+import { BankHeader } from '../../components/BankHeader'
 import type { Notification } from '../../types'
 
 export default function Notifications() {
@@ -28,57 +28,70 @@ export default function Notifications() {
     }
   }
 
+  const unreadCount = items.filter((i) => !i.read).length
+
   return (
-    <div className="max-w-2xl mx-auto p-6 space-y-5">
-      <Link to="/dashboard" className="text-sm text-indigo-600 hover:underline">
-        ← Back to Dashboard
-      </Link>
-      <h1 className="text-xl font-bold text-gray-800">Notifications</h1>
+    <div className="min-h-screen bg-[#F4F6F9]">
+      <BankHeader unreadCount={unreadCount} />
+      <main className="max-w-3xl mx-auto p-6 space-y-5">
+        <Link to="/dashboard" className="text-sm font-medium text-[#004C8F] hover:underline">
+          ← Back to Dashboard
+        </Link>
+        <div className="flex justify-between items-center">
+          <h1 className="text-2xl font-bold text-slate-900">Notifications</h1>
+          <span className="text-xs font-medium text-slate-500">{unreadCount} unread</span>
+        </div>
 
-      {loading && <p className="text-sm text-gray-500">Loading…</p>}
-      {error && <p className="text-sm text-red-600">{error}</p>}
-      {!loading && items.length === 0 && (
-        <p className="text-sm text-gray-500">No notifications yet.</p>
-      )}
+        {loading && <p className="text-sm text-slate-500">Loading…</p>}
+        {error && <p className="text-sm text-red-600">{error}</p>}
+        {!loading && items.length === 0 && (
+          <div className="bg-white rounded-lg border border-slate-200 p-8 text-center text-sm text-slate-500">
+            No notifications yet.
+          </div>
+        )}
 
-      <div className="space-y-3">
-        {items.map((n) => (
-          <div
-            key={n.id}
-            className={`rounded-lg border p-4 shadow-sm ${
-              n.read ? 'bg-white border-gray-200' : 'bg-indigo-50 border-indigo-200'
-            }`}
-          >
-            <div className="flex justify-between items-start gap-4">
-              <div className="space-y-1">
-                <p className="text-sm font-semibold text-gray-800">{n.event_type}</p>
-                <p className="text-xs text-gray-600 font-mono">
-                  {JSON.stringify(n.payload)}
-                </p>
-                <p className="text-xs text-gray-400">
-                  {new Date(n.created_at).toLocaleString()}
-                </p>
-                {n.application_id && (
-                  <Link
-                    to={`/applications/${n.application_id}`}
-                    className="inline-block text-xs text-indigo-600 hover:underline"
+        <div className="space-y-3">
+          {items.map((n) => (
+            <div
+              key={n.id}
+              className={`rounded-lg border p-4 shadow-sm ${
+                n.read ? 'bg-white border-slate-200' : 'bg-blue-50/70 border-[#004C8F]/30'
+              }`}
+            >
+              <div className="flex justify-between items-start gap-4">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    {!n.read && <span className="w-2 h-2 rounded-full bg-[#ED1C24]" />}
+                    <p className="text-sm font-semibold text-slate-900">{n.event_type}</p>
+                  </div>
+                  <p className="text-xs text-slate-600 font-mono">
+                    {JSON.stringify(n.payload)}
+                  </p>
+                  <p className="text-xs text-slate-400">
+                    {new Date(n.created_at).toLocaleString()}
+                  </p>
+                  {n.application_id && (
+                    <Link
+                      to={`/applications/${n.application_id}`}
+                      className="inline-block text-xs font-semibold text-[#004C8F] hover:underline"
+                    >
+                      View Application →
+                    </Link>
+                  )}
+                </div>
+                {!n.read && (
+                  <button
+                    onClick={() => markRead(n.id)}
+                    className="text-xs bg-[#004C8F] text-white px-3 py-1.5 rounded font-semibold hover:bg-[#00386B] shrink-0"
                   >
-                    View Application →
-                  </Link>
+                    Mark Read
+                  </button>
                 )}
               </div>
-              {!n.read && (
-                <button
-                  onClick={() => markRead(n.id)}
-                  className="text-xs bg-indigo-600 text-white px-2.5 py-1 rounded hover:bg-indigo-700 shrink-0"
-                >
-                  Mark Read
-                </button>
-              )}
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      </main>
     </div>
   )
 }

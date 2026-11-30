@@ -10,7 +10,7 @@ import { StatusBadge } from '../../components/StatusBadge'
 import { PrototypeDisclaimer } from '../../components/PrototypeDisclaimer'
 import { QueueCharts } from '../../components/QueueCharts'
 import type { QueueAnalytics } from '../../components/QueueCharts'
-import type { ApplicationStatus, DecisionChallenge, RollbackProposal } from '../../types'
+import type { ApplicationStatus, DecisionChallenge, ModelReleaseItem, RollbackProposal } from '../../types'
 
 interface QueueItem {
   id: string
@@ -27,7 +27,12 @@ export default function OfficerQueue() {
   const [analytics, setAnalytics] = useState<QueueAnalytics | null>(null)
   const [challenges, setChallenges] = useState<DecisionChallenge[]>([])
   const [rollbacks, setRollbacks] = useState<RollbackProposal[]>([])
+  const [releases, setReleases] = useState<ModelReleaseItem[]>([])
   const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({})
+  const [expandedChallenge, setExpandedChallenge] = useState<Record<string, boolean>>({})
+  const [escalatingId, setEscalatingId] = useState<string | null>(null)
+  const [rollbackTarget, setRollbackTarget] = useState<Record<string, string>>({})
+  const [rollbackReason, setRollbackReason] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [verFilter, setVerFilter] = useState<'all' | 1 | 2 | 3>('all')
@@ -36,16 +41,18 @@ export default function OfficerQueue() {
   async function loadAll() {
     setLoading(true)
     try {
-      const [qRes, aRes, cRes, rRes] = await Promise.all([
+      const [qRes, aRes, cRes, rRes, relRes] = await Promise.all([
         officerApi.getQueue(),
         officerApi.getAnalytics(),
         officerApi.listChallenges(),
         officerApi.listRollbacks(),
+        officerApi.listReleases(),
       ])
       setQueue(qRes.data)
       setAnalytics(aRes.data)
       setChallenges(cRes.data)
       setRollbacks(rRes.data)
+      setReleases(relRes.data)
     } catch {
       setError('Failed to load officer workbench.')
     } finally {
@@ -69,6 +76,32 @@ export default function OfficerQueue() {
       await loadAll()
     } catch {
       setError('Could not update challenge.')
+    }
+  }
+
+  async function handleEscalateFromChallenge(c: DecisionChallenge) {
+    const flaggedId = c.model_release_id
+    const targetId =
+      rollbackTarget[c.id] ||
+      releases.find((rel) => rel.id !== flaggedId)?.id ||
+      ''
+    const summary = (rollbackReason[c.id] ?? '').trim()
+    if (!flaggedId || !targetId) {
+      setError('No alternative model release available for rollback.')
+      return
+    }
+    if (summary.length < 10) {
+      setError('Discrepancy summary must be at least 10 characters.')
+      return
+    }
+    setError(null)
+    try {
+      await officerApi.proposeRollback(flaggedId, targetId, summary, c.id)
+      setEscalatingId(null)
+      setTab('rollbacks')
+      await loadAll()
+    } catch {
+      setError('Could not submit rollback escalation.')
     }
   }
 
@@ -282,9 +315,117 @@ export default function OfficerQueue() {
                     )}
                   </div>
 
-                  <p className="text-sm text-slate-800 bg-slate-50 border border-slate-200 rounded p-3">
-                    {c.challenge_reason}
-                  </p>
+                  <div className="bg-rose-50/60 border border-rose-200 rounded-lg p-3">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-rose-800 mb-1">
+                      Customer Challenge
+                    </p>
+                    <p className="text-sm text-slate-900">{c.challenge_reason}</p>
+                  </div>
+
+                  {/* Model Conclusion + Applicant Application Details side-by-side */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2">
+                      <div className="flex justify-between items-center">
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-[#004C8F]">
+                          Model Conclusion &amp; Explanation
+                        </p>
+                        {c.predicted_class !== null && c.predicted_class !== undefined && (
+                          <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                            c.predicted_class === 1 ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'
+                          }`}>
+                            {c.predicted_class === 1 ? 'High Risk' : 'Lower Risk'}
+                            {c.probability !== null && c.probability !== undefined
+                              ? ` (${(c.probability * 100).toFixed(1)}% vs thr ${((c.threshold_used ?? 0.5) * 100).toFixed(1)}%)`
+                              : ''}
+                          </span>
+                        )}
+                      </div>
+                      {c.existing_outcome && (
+                        <p className="text-xs text-slate-700 bg-white border border-slate-200 rounded px-2 py-1">
+                          <strong>Recorded Outcome:</strong> {c.existing_outcome.decision} — {c.existing_outcome.rationale}
+                        </p>
+                      )}
+                      {c.explanation_text ? (
+                        <pre className="whitespace-pre-wrap text-[11px] text-slate-700 bg-white border border-slate-200 rounded p-2 max-h-40 overflow-auto">
+                          {c.explanation_text}
+                        </pre>
+                      ) : (
+                        <p className="text-xs text-slate-500">No explanation text recorded.</p>
+                      )}
+                    </div>
+
+                    <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2">
+                      <div className="flex justify-between items-center">
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-[#004C8F]">
+                          Applicant Details (v{c.data_version ?? 1} · {c.app_status})
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setExpandedChallenge((p) => ({ ...p, [c.id]: !p[c.id] }))}
+                          className="text-[11px] font-semibold text-[#004C8F] hover:underline"
+                        >
+                          {expandedChallenge[c.id] ? 'Hide full profile & rules' : 'View all fields, SHAP & rules'}
+                        </button>
+                      </div>
+                      {c.applicant_data ? (
+                        <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs bg-white border border-slate-200 rounded p-2.5">
+                          <span><strong className="text-slate-500">Loan Type:</strong> {String(c.applicant_data.NAME_CONTRACT_TYPE ?? '—')}</span>
+                          <span><strong className="text-slate-500">Loan Amt:</strong> ₹{Number(c.applicant_data.AMT_CREDIT ?? 0).toLocaleString()}</span>
+                          <span><strong className="text-slate-500">Income:</strong> ₹{Number(c.applicant_data.AMT_INCOME_TOTAL ?? 0).toLocaleString()}</span>
+                          <span><strong className="text-slate-500">Annuity:</strong> ₹{Number(c.applicant_data.AMT_ANNUITY ?? 0).toLocaleString()}</span>
+                          <span><strong className="text-slate-500">Occupation:</strong> {String(c.applicant_data.OCCUPATION_TYPE ?? '—')}</span>
+                          <span><strong className="text-slate-500">Work Phone:</strong> {String(c.applicant_data.FLAG_WORK_PHONE ?? '—')}</span>
+                          <span><strong className="text-slate-500">Days Employed:</strong> {String(c.applicant_data.DAYS_EMPLOYED ?? '—')}</span>
+                          <span><strong className="text-slate-500">Owns Realty:</strong> {String(c.applicant_data.FLAG_OWN_REALTY ?? '—')}</span>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-slate-500">Applicant snapshot unavailable.</p>
+                      )}
+                      {c.shap_values && (
+                        <div className="text-[11px] text-slate-600 bg-white border border-slate-200 rounded p-2">
+                          <strong>Top SHAP drivers:</strong>{' '}
+                          {Object.entries(c.shap_values)
+                            .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
+                            .slice(0, 4)
+                            .map(([k, v]) => `${k} (${v >= 0 ? '+' : ''}${v.toFixed(3)})`)
+                            .join(' · ')}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {expandedChallenge[c.id] && (
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-50 border border-slate-200 rounded-lg p-3 text-[11px]">
+                      <div className="bg-white border border-slate-200 rounded p-2 max-h-44 overflow-auto font-mono">
+                        <p className="font-sans font-bold text-slate-700 mb-1">All Applicant Fields</p>
+                        {c.applicant_data && Object.entries(c.applicant_data).map(([k, v]) => (
+                          <div key={k} className="flex justify-between gap-2">
+                            <span className="text-slate-500">{k}:</span>
+                            <span className="text-slate-900">{String(v)}</span>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="bg-white border border-slate-200 rounded p-2 max-h-44 overflow-auto font-mono">
+                        <p className="font-sans font-bold text-[#004C8F] mb-1">Code Provenance</p>
+                        {c.code_commit && <p className="mb-1">commit: {c.code_commit.slice(0, 10)}</p>}
+                        {c.code_provenance && Object.entries(c.code_provenance).map(([k, v]) => (
+                          <div key={k} className="mb-1">
+                            <span className="text-slate-500">{k}: </span>
+                            <span className="text-slate-900 break-all">{String(v)}</span>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="bg-white border border-slate-200 rounded p-2 max-h-44 overflow-auto font-mono">
+                        <p className="font-sans font-bold text-[#004C8F] mb-1">Banking Rules at Version</p>
+                        {c.banking_rules && Object.entries(c.banking_rules).map(([k, v]) => (
+                          <div key={k} className="mb-1">
+                            <span className="text-slate-500">{k}: </span>
+                            <span className="text-slate-900 break-all">{Array.isArray(v) ? v.join(', ') : String(v)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   {c.status === 'OPEN' || c.status === 'UNDER_HUMAN_REVIEW' ? (
                     <div className="space-y-2 pt-2 border-t border-slate-100">
@@ -310,7 +451,55 @@ export default function OfficerQueue() {
                         >
                           Overturn AI Assessment
                         </button>
+                        {c.model_release_id && releases.some((r) => r.id !== c.model_release_id) && (
+                          <button
+                            type="button"
+                            onClick={() => setEscalatingId(escalatingId === c.id ? null : c.id)}
+                            className="bg-[#ED1C24] text-white px-3 py-1.5 rounded text-xs font-semibold hover:bg-red-700"
+                          >
+                            {escalatingId === c.id ? 'Cancel Rollback Escalation' : 'Escalate Discrepancy & Suggest Rollback'}
+                          </button>
+                        )}
                       </div>
+
+                      {escalatingId === c.id && (
+                        <div className="bg-amber-50 border border-amber-300 rounded-lg p-3 space-y-2 mt-2">
+                          <label className="block text-xs font-semibold text-amber-950">
+                            Target Safe Version for Rollback
+                          </label>
+                          <select
+                            value={
+                              rollbackTarget[c.id] ??
+                              releases.find((rel) => rel.id !== c.model_release_id)?.id ??
+                              ''
+                            }
+                            onChange={(e) => setRollbackTarget((p) => ({ ...p, [c.id]: e.target.value }))}
+                            className="w-full sm:w-80 border border-amber-300 bg-white rounded px-2.5 py-1 text-xs"
+                          >
+                            {releases
+                              .filter((rel) => rel.id !== c.model_release_id)
+                              .map((rel) => (
+                                <option key={rel.id} value={rel.id}>
+                                  {rel.version_tag} ({rel.approval_status})
+                                </option>
+                              ))}
+                          </select>
+                          <textarea
+                            rows={2}
+                            placeholder="Explain why this version is causing discrepancies for higher authority review…"
+                            value={rollbackReason[c.id] ?? ''}
+                            onChange={(e) => setRollbackReason((p) => ({ ...p, [c.id]: e.target.value }))}
+                            className="w-full border border-amber-300 bg-white rounded px-2.5 py-1.5 text-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleEscalateFromChallenge(c)}
+                            className="bg-[#ED1C24] text-white px-3 py-1.5 rounded text-xs font-semibold hover:bg-red-700"
+                          >
+                            Submit Rollback Proposal to Higher Authority
+                          </button>
+                        </div>
+                      )}
                     </div>
                   ) : (
                     c.reviewer_notes && (

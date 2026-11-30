@@ -31,6 +31,13 @@ interface AppDetail {
   data_version: number
   data: Record<string, unknown>
   feature_schema_version: string
+  review_progress?: {
+    has_assessment: boolean
+    assessment_text: string | null
+    has_viewed_model: boolean
+    has_outcome: boolean
+    outcome: { decision: string; rationale: string } | null
+  }
 }
 
 function formatApiError(err: unknown, fallback: string): string {
@@ -61,15 +68,36 @@ export default function ApplicationReview() {
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
 
-  // Step A: load application (triggers HUMAN_REVIEW_IN_PROGRESS transition) + version history
+  // Step A: load application (triggers HUMAN_REVIEW_IN_PROGRESS transition) + version history + resume progress
   useEffect(() => {
     if (!id) return
     Promise.all([officerApi.getApplication(id), officerApi.getVersions(id), officerApi.listReleases()])
-      .then(([appRes, verRes, relRes]) => {
-        setApp(appRes.data)
+      .then(async ([appRes, verRes, relRes]) => {
+        const appData: AppDetail = appRes.data
+        setApp(appData)
         setVersions(verRes.data)
         setReleases(relRes.data)
-        setStep('B')
+
+        const prog = appData.review_progress
+        if (prog?.assessment_text) {
+          setAssessmentText(prog.assessment_text)
+        }
+        if (prog?.has_viewed_model || prog?.has_outcome) {
+          try {
+            const mo = await officerApi.getModelOutput(id)
+            setModelOutput(mo.data)
+            const flaggedId = mo.data?.model_release?.id
+            const other = relRes.data.find((rel: ModelReleaseItem) => rel.id !== flaggedId)
+            if (other) setTargetReleaseId(other.id)
+          } catch {
+            // fallback if model output unavailable
+          }
+          setStep(prog.has_outcome ? 'done' : 'D')
+        } else if (prog?.has_assessment) {
+          setStep('C')
+        } else {
+          setStep('B')
+        }
       })
       .catch(() => setError('Failed to load application.'))
       .finally(() => setLoading(false))
@@ -163,20 +191,63 @@ export default function ApplicationReview() {
         </Link>
         <PrototypeDisclaimer />
 
-        {/* Two-step workflow stepper */}
-        <div className="bg-white rounded-lg border border-slate-200 p-3 flex items-center justify-between text-xs font-semibold">
-          <span className={step === 'B' ? 'text-[#004C8F]' : 'text-emerald-700'}>
+        {/* Clickable Two-Step Workflow Stepper */}
+        <div className="bg-white rounded-lg border border-slate-200 p-2 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
+          <button
+            type="button"
+            onClick={() => setStep('B')}
+            className={`px-3 py-1.5 rounded transition-colors ${
+              step === 'B'
+                ? 'bg-[#004C8F] text-white'
+                : 'text-emerald-700 hover:bg-emerald-50'
+            }`}
+          >
             1. Independent Assessment {step !== 'B' && '✓'}
-          </span>
+          </button>
           <span className="text-slate-300">→</span>
-          <span className={step === 'C' ? 'text-[#004C8F]' : step === 'D' || step === 'done' ? 'text-emerald-700' : 'text-slate-400'}>
-            2. Model &amp; SHAP Reveal {(step === 'D' || step === 'done') && '✓'}
-          </span>
+          <button
+            type="button"
+            disabled={step === 'B'}
+            title={step === 'B' ? 'Submit Step 1 assessment first to unlock Model & SHAP Reveal' : 'View Model & SHAP Reveal'}
+            onClick={() => {
+              if (modelOutput) setStep('D')
+              else setStep('C')
+            }}
+            className={`px-3 py-1.5 rounded transition-colors ${
+              step === 'C' || step === 'D'
+                ? 'bg-[#004C8F] text-white'
+                : step === 'done'
+                  ? 'text-emerald-700 hover:bg-emerald-50'
+                  : 'text-slate-400 cursor-not-allowed'
+            }`}
+          >
+            {step === 'B' ? '🔒 ' : ''}2. Model &amp; SHAP Reveal {(step === 'D' || step === 'done') && '✓'}
+          </button>
           <span className="text-slate-300">→</span>
-          <span className={step === 'D' ? 'text-[#004C8F]' : step === 'done' ? 'text-emerald-700' : 'text-slate-400'}>
-            3. Final Outcome {step === 'done' && '✓'}
-          </span>
+          <button
+            type="button"
+            disabled={step === 'B' || step === 'C'}
+            title={step === 'B' || step === 'C' ? 'Reveal model output first to record final outcome' : 'Final Outcome'}
+            onClick={() => {
+              if (app?.review_progress?.has_outcome) setStep('done')
+              else if (modelOutput) setStep('D')
+            }}
+            className={`px-3 py-1.5 rounded transition-colors ${
+              step === 'done'
+                ? 'bg-emerald-600 text-white'
+                : step === 'D'
+                  ? 'bg-[#004C8F] text-white'
+                  : 'text-slate-400 cursor-not-allowed'
+            }`}
+          >
+            {step === 'B' || step === 'C' ? '🔒 ' : ''}3. Final Outcome {step === 'done' && '✓'}
+          </button>
         </div>
+        {step === 'B' && (
+          <p className="text-xs text-[#004C8F] bg-blue-50 border border-blue-200 rounded-md px-3 py-2">
+            <strong>Two-step anti-bias rule:</strong> Steps 2 (Model &amp; SHAP Reveal) and 3 (Final Outcome) unlock automatically as soon as you submit your independent assessment below.
+          </p>
+        )}
 
       {/* Application data — always visible */}
       {app && (
@@ -210,11 +281,11 @@ export default function ApplicationReview() {
 
       {versions.length > 0 && <VersionHistoryPanel versions={versions} />}
 
-      {/* Step B: Assessment */}
+      {/* Step B: Assessment (or read-only if already submitted) */}
       {step === 'B' && (
         <div className="bg-white rounded-lg border p-5 shadow-sm space-y-3">
           <div className="flex items-center gap-2">
-            <span className="bg-indigo-600 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold">1</span>
+            <span className="bg-[#004C8F] text-white rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold">1</span>
             <h2 className="text-base font-semibold text-gray-800">Your Independent Assessment</h2>
           </div>
           <p className="text-sm text-gray-600">
@@ -224,19 +295,30 @@ export default function ApplicationReview() {
           <textarea
             value={assessmentText}
             onChange={(e) => setAssessmentText(e.target.value)}
+            readOnly={Boolean(app?.review_progress?.has_assessment)}
             rows={5}
             minLength={10}
             placeholder="Enter your assessment based on the applicant data only (minimum 10 characters)…"
-            className="w-full border rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
+            className="w-full border rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#004C8F] read-only:bg-slate-50"
           />
           {error && <p className="text-sm text-red-600">{error}</p>}
-          <button
-            onClick={submitAssessment}
-            disabled={submitting || assessmentText.trim().length < 10}
-            className="bg-indigo-600 text-white px-5 py-2 rounded text-sm font-medium hover:bg-indigo-700 disabled:opacity-50"
-          >
-            {submitting ? 'Submitting…' : 'Submit Assessment'}
-          </button>
+          {app?.review_progress?.has_assessment ? (
+            <button
+              type="button"
+              onClick={() => (modelOutput ? setStep('D') : setStep('C'))}
+              className="bg-[#004C8F] text-white px-5 py-2 rounded text-sm font-medium hover:bg-[#00386B]"
+            >
+              Proceed to Step 2: Model &amp; SHAP Reveal →
+            </button>
+          ) : (
+            <button
+              onClick={submitAssessment}
+              disabled={submitting || assessmentText.trim().length < 10}
+              className="bg-[#004C8F] text-white px-5 py-2 rounded text-sm font-medium hover:bg-[#00386B] disabled:opacity-50"
+            >
+              {submitting ? 'Submitting…' : 'Submit Assessment & Unlock Model Output'}
+            </button>
+          )}
         </div>
       )}
 
@@ -374,14 +456,27 @@ export default function ApplicationReview() {
 
       {/* Done */}
       {step === 'done' && (
-        <div className="bg-green-50 border border-green-300 rounded-lg p-6 text-center">
-          <p className="text-green-800 font-semibold text-lg">✓ Outcome Recorded</p>
-          <p className="text-sm text-green-700 mt-1">
-            The applicant has been notified. The record is now immutable.
-          </p>
-        <Link to="/officer" className="mt-4 inline-block text-[#004C8F] font-semibold hover:underline text-sm">
-            ← Return to Queue
-          </Link>
+        <div className="space-y-4">
+          {modelOutput && modelOutput.model_output_available && modelOutput.prediction && (
+            <div className="bg-white rounded-lg border p-5 shadow-sm space-y-3">
+              <h2 className="text-base font-semibold text-gray-800">Model Output, SHAP &amp; Provenance</h2>
+              <OfficerShapChart modelOutput={modelOutput} applicantData={app?.data} />
+            </div>
+          )}
+          <div className="bg-green-50 border border-green-300 rounded-lg p-6 text-center space-y-2">
+            <p className="text-green-800 font-semibold text-lg">
+              ✓ Outcome Recorded{app?.review_progress?.outcome ? `: ${app.review_progress.outcome.decision}` : ''}
+            </p>
+            {app?.review_progress?.outcome?.rationale && (
+              <p className="text-sm text-green-900">{app.review_progress.outcome.rationale}</p>
+            )}
+            <p className="text-sm text-green-700">
+              The applicant has been notified. The record is now immutable.
+            </p>
+            <Link to="/officer" className="mt-2 inline-block text-[#004C8F] font-semibold hover:underline text-sm">
+              ← Return to Queue
+            </Link>
+          </div>
         </div>
       )}
       </main>

@@ -108,6 +108,17 @@ export interface DecisionChallenge {
   app_status?: string
   applicant_ref?: string
   probability?: number | null
+  applicant_data?: Record<string, unknown>
+  predicted_class?: number | null
+  threshold_used?: number | null
+  out_of_domain_flag?: boolean | null
+  explanation_text?: string | null
+  shap_values?: Record<string, number> | null
+  model_release_id?: string | null
+  code_commit?: string | null
+  code_provenance?: Record<string, unknown> | null
+  banking_rules?: Record<string, unknown> | null
+  existing_outcome?: { decision: string; rationale: string } | null
 }
 
 export interface ModelReleaseItem {

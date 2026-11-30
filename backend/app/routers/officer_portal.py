@@ -224,7 +224,30 @@ def view_application(
                  payload={"data_version": app["data_version"]})
     db.commit()
 
-    return {**app, "prototype_disclaimer": PROTOTYPE_NOTE}
+    asmt = db.execute(
+        text("SELECT assessment_text FROM officer_assessments WHERE application_id=:a AND officer_id=:o"),
+        {"a": aid, "o": user.id},
+    ).first()
+    viewed = db.execute(
+        text("SELECT 1 FROM model_output_views WHERE application_id=:a AND officer_id=:o"),
+        {"a": aid, "o": user.id},
+    ).first()
+    out = db.execute(
+        text("SELECT decision, rationale FROM outcomes WHERE application_id=:a"),
+        {"a": aid},
+    ).first()
+
+    return {
+        **app,
+        "review_progress": {
+            "has_assessment": asmt is not None,
+            "assessment_text": asmt[0] if asmt else None,
+            "has_viewed_model": viewed is not None,
+            "has_outcome": out is not None,
+            "outcome": {"decision": out[0], "rationale": out[1]} if out else None,
+        },
+        "prototype_disclaimer": PROTOTYPE_NOTE,
+    }
 
 
 # ── Step B: submit independent assessment ────────────────────────────────────
@@ -545,17 +568,25 @@ def list_challenges(
     user: CurrentUser = Depends(officer_only),
     db: Session = Depends(get_db),
 ):
-    """List customer challenges to AI explanations/decisions."""
+    """List customer challenges with full applicant data, model conclusion, and provenance."""
     rows = db.execute(
         text("""
             SELECT c.id, c.application_id, c.challenge_reason, c.status,
                    c.reviewer_notes, c.created_at, c.resolved_at,
                    a.current_version_no, a.status AS app_status, a.applicant_id,
-                   p.probability, mr.version_tag
+                   p.probability, mr.version_tag,
+                   v.data, p.predicted_class, p.threshold_used, p.out_of_domain_flag,
+                   e.applicant_text, e.shap_values,
+                   mr.id, mr.code_commit, mr.code_provenance, mr.banking_rules,
+                   o.decision, o.rationale
             FROM decision_challenges c
             JOIN applications a ON a.id = c.application_id
+            JOIN application_data_versions v
+              ON v.application_id = a.id AND v.version_no = a.current_version_no
             LEFT JOIN model_predictions p ON p.id = c.prediction_id
+            LEFT JOIN explanations e ON e.prediction_id = p.id
             LEFT JOIN model_releases mr ON mr.id = c.model_release_id
+            LEFT JOIN outcomes o ON o.application_id = a.id
             ORDER BY (c.status = 'OPEN') DESC, c.created_at DESC
         """)
     ).all()
@@ -573,6 +604,17 @@ def list_challenges(
             "applicant_ref": str(r[9])[:8],
             "probability": r[10],
             "model_version": r[11],
+            "applicant_data": r[12],
+            "predicted_class": r[13],
+            "threshold_used": r[14],
+            "out_of_domain_flag": r[15],
+            "explanation_text": r[16],
+            "shap_values": r[17],
+            "model_release_id": str(r[18]) if r[18] else None,
+            "code_commit": r[19],
+            "code_provenance": r[20],
+            "banking_rules": r[21],
+            "existing_outcome": {"decision": r[22], "rationale": r[23]} if r[22] else None,
         }
         for r in rows
     ]

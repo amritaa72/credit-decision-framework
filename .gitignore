@@ -238,3 +238,9 @@ models/**/*.joblib
 models/**/*.npy
 models/data_manifest.json
 models/fairness_report.json
+
+
+# --- project-specific (added Stage 3): frontend build artefacts
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/

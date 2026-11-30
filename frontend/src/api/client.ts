@@ -1,0 +1,92 @@
+/**
+ * Axios API client — Credit Decision Framework frontend.
+ *
+ * - Bearer token stored in sessionStorage (cleared on tab close).
+ * - Request interceptor injects token automatically.
+ * - Response interceptor: 401 → redirect to /login (token expired/revoked).
+ * - All requests go through the Vite dev proxy (/api → http://localhost:8000).
+ * - In production build, set VITE_API_BASE_URL to the real backend origin.
+ */
+import axios from 'axios'
+
+const BASE = import.meta.env.VITE_API_BASE_URL ?? '/api'
+
+export const apiClient = axios.create({
+  baseURL: BASE,
+  headers: { 'Content-Type': 'application/json' },
+  withCredentials: false,
+})
+
+// Inject Bearer token from sessionStorage
+apiClient.interceptors.request.use((config) => {
+  const token = sessionStorage.getItem('cdf_token')
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
+  return config
+})
+
+// On 401: clear session and send to login
+apiClient.interceptors.response.use(
+  (res) => res,
+  (err) => {
+    if (err.response?.status === 401) {
+      sessionStorage.clear()
+      window.location.href = '/login'
+    }
+    return Promise.reject(err)
+  }
+)
+
+// ── Auth ──────────────────────────────────────────────────────────────────────
+
+export const authApi = {
+  register: (email: string, password: string) =>
+    apiClient.post('/auth/register', { email, password }),
+
+  login: (email: string, password: string) =>
+    apiClient.post('/auth/login', { email, password }),
+
+  logout: () => apiClient.post('/auth/logout'),
+
+  me: () => apiClient.get('/auth/me'),
+}
+
+// ── Applicant ─────────────────────────────────────────────────────────────────
+
+export const applicantApi = {
+  listApplications: () => apiClient.get('/applications'),
+
+  createApplication: (data: Record<string, unknown>, idempotencyKey?: string) =>
+    apiClient.post('/applications', data, {
+      headers: idempotencyKey ? { 'idempotency-key': idempotencyKey } : {},
+    }),
+
+  getApplication: (id: string) => apiClient.get(`/applications/${id}`),
+
+  submitApplication: (id: string) => apiClient.post(`/applications/${id}/submit`),
+
+  getExplanation: (id: string) => apiClient.get(`/applications/${id}/explanation`),
+
+  listNotifications: (unreadOnly = false) =>
+    apiClient.get('/me/notifications', { params: { unread_only: unreadOnly } }),
+
+  markNotificationRead: (id: string) =>
+    apiClient.post(`/me/notifications/${id}/read`),
+}
+
+// ── Officer ───────────────────────────────────────────────────────────────────
+
+export const officerApi = {
+  getQueue: () => apiClient.get('/officer/applications'),
+
+  getApplication: (id: string) => apiClient.get(`/officer/applications/${id}`),
+
+  submitAssessment: (id: string, assessmentText: string) =>
+    apiClient.post(`/officer/applications/${id}/assess`, { assessment_text: assessmentText }),
+
+  getModelOutput: (id: string) => apiClient.get(`/officer/applications/${id}/model-output`),
+
+  recordOutcome: (id: string, decision: string, rationale: string) =>
+    apiClient.post(`/officer/applications/${id}/outcome`, { decision, rationale }),
+}

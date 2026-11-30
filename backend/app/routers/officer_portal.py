@@ -158,6 +158,45 @@ def application_versions(
     ]
 
 
+@router.get("/analytics")
+def queue_analytics(
+    user: CurrentUser = Depends(officer_only),
+    db: Session = Depends(get_db),
+):
+    """Aggregate portfolio & queue metrics for officer workbench charts."""
+    by_ver = db.execute(
+        text("SELECT current_version_no, count(*) FROM applications GROUP BY current_version_no ORDER BY current_version_no")
+    ).all()
+    by_status = db.execute(
+        text("SELECT status, count(*) FROM applications GROUP BY status ORDER BY count(*) DESC")
+    ).all()
+    by_decision = db.execute(
+        text("SELECT decision, count(*) FROM outcomes GROUP BY decision ORDER BY count(*) DESC")
+    ).all()
+    hist = db.execute(
+        text("""
+            SELECT
+              CASE
+                WHEN probability < 0.05 THEN '0–5%'
+                WHEN probability < 0.12 THEN '5–12%'
+                WHEN probability < 0.25 THEN '12–25%'
+                ELSE '25%+'
+              END AS bucket,
+              count(*)
+            FROM model_predictions
+            GROUP BY bucket
+        """)
+    ).all()
+    bucket_order = ["0–5%", "5–12%", "12–25%", "25%+"]
+    hist_map = {r[0]: int(r[1]) for r in hist}
+    return {
+        "by_version": [{"version": f"v{r[0]}", "count": int(r[1])} for r in by_ver],
+        "by_status": [{"status": r[0], "count": int(r[1])} for r in by_status],
+        "by_decision": [{"decision": r[0], "count": int(r[1])} for r in by_decision],
+        "risk_histogram": [{"bucket": b, "count": hist_map.get(b, 0)} for b in bucket_order],
+    }
+
+
 # ── Step A: view applicant data ───────────────────────────────────────────────
 
 @router.get("/applications/{app_id}")

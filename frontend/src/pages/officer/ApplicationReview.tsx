@@ -19,6 +19,7 @@ import { BankHeader } from '../../components/BankHeader'
 import { StatusBadge } from '../../components/StatusBadge'
 import { PrototypeDisclaimer } from '../../components/PrototypeDisclaimer'
 import { OfficerShapChart } from '../../components/OfficerShapChart'
+import { ApplicantProfileCharts } from '../../components/ApplicantProfileCharts'
 import { VersionHistoryPanel } from '../../components/VersionHistoryPanel'
 import type { ApplicationStatus, ApplicationVersion, ModelOutput } from '../../types'
 
@@ -163,17 +164,20 @@ export default function ApplicationReview() {
             <StatusBadge status={app.status} />
           </div>
 
-          <div className="mt-3">
-            <h2 className="text-sm font-semibold text-gray-700 mb-2">
-              Applicant Data (Current: v{app.data_version})
-            </h2>
-            <div className="rounded bg-gray-50 border p-4 text-xs font-mono overflow-auto max-h-72">
-              {Object.entries(app.data).map(([k, v]) => (
-                <div key={k} className="flex gap-2">
-                  <span className="text-gray-500 w-56 shrink-0">{k}:</span>
-                  <span className="text-gray-800">{String(v)}</span>
-                </div>
-              ))}
+          <div className="mt-4 space-y-4">
+            <ApplicantProfileCharts data={app.data} />
+            <div>
+              <h2 className="text-sm font-semibold text-gray-700 mb-2">
+                Applicant Data (Current: v{app.data_version})
+              </h2>
+              <div className="rounded bg-gray-50 border p-4 text-xs font-mono overflow-auto max-h-60 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">
+                {Object.entries(app.data).map(([k, v]) => (
+                  <div key={k} className="flex justify-between gap-2 border-b border-gray-100 py-0.5">
+                    <span className="text-gray-500 truncate">{k}:</span>
+                    <span className="text-gray-800 font-semibold">{String(v)}</span>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </div>

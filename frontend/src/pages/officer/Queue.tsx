@@ -7,6 +7,8 @@ import { officerApi } from '../../api/client'
 import { BankHeader } from '../../components/BankHeader'
 import { StatusBadge } from '../../components/StatusBadge'
 import { PrototypeDisclaimer } from '../../components/PrototypeDisclaimer'
+import { QueueCharts } from '../../components/QueueCharts'
+import type { QueueAnalytics } from '../../components/QueueCharts'
 import type { ApplicationStatus } from '../../types'
 
 interface QueueItem {
@@ -20,14 +22,18 @@ interface QueueItem {
 
 export default function OfficerQueue() {
   const [queue, setQueue] = useState<QueueItem[]>([])
+  const [analytics, setAnalytics] = useState<QueueAnalytics | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [verFilter, setVerFilter] = useState<'all' | 1 | 2 | 3>('all')
   const [search, setSearch] = useState('')
 
   useEffect(() => {
-    officerApi.getQueue()
-      .then((r) => setQueue(r.data))
+    Promise.all([officerApi.getQueue(), officerApi.getAnalytics()])
+      .then(([qRes, aRes]) => {
+        setQueue(qRes.data)
+        setAnalytics(aRes.data)
+      })
       .catch(() => setError('Failed to load queue.'))
       .finally(() => setLoading(false))
   }, [])
@@ -105,6 +111,8 @@ export default function OfficerQueue() {
             </button>
           ))}
         </div>
+
+        {analytics && <QueueCharts data={analytics} />}
 
         {loading && <p className="text-slate-500 text-sm">Loading review queue…</p>}
         {error && <p className="text-red-600 text-sm">{error}</p>}

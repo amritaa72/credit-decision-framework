@@ -86,6 +86,8 @@ export const applicantApi = {
 export const officerApi = {
   getQueue: () => apiClient.get('/officer/applications'),
 
+  getAnalytics: () => apiClient.get('/officer/analytics'),
+
   getApplication: (id: string) => apiClient.get(`/officer/applications/${id}`),
 
   getVersions: (id: string) => apiClient.get(`/officer/applications/${id}/versions`),

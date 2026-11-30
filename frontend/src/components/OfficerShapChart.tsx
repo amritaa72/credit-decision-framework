@@ -1,5 +1,5 @@
 /**
- * OfficerShapChart — visualises model risk vs threshold + SHAP feature attribution bars.
+ * OfficerShapChart — SVG Risk Gauge + Diverging SHAP Waterfall + Structured Reasons.
  * Shown ONLY in the officer review portal AFTER independent assessment (Step B).
  */
 import { useState } from 'react'
@@ -52,86 +52,136 @@ export function OfficerShapChart({ modelOutput, applicantData }: Props) {
   const thrPct = Math.min(100, Math.max(0, (pred.threshold_used ?? 0.5) * 100))
   const isHighRisk = pred.predicted_class === 1
 
+  // Semi-circle gauge geometry
+  const r = 68
+  const cx = 90
+  const cy = 85
+  const probAngle = Math.PI * (1 - probPct / 100)
+  const thrAngle = Math.PI * (1 - thrPct / 100)
+  const px = cx + r * Math.cos(probAngle)
+  const py = cy - r * Math.sin(probAngle)
+  const tx1 = cx + (r - 10) * Math.cos(thrAngle)
+  const ty1 = cy - (r - 10) * Math.sin(thrAngle)
+  const tx2 = cx + (r + 10) * Math.cos(thrAngle)
+  const ty2 = cy - (r + 10) * Math.sin(thrAngle)
+
   const shapEntries = exp?.shap_values
     ? Object.entries(exp.shap_values).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
     : []
+  const topRiskUp = shapEntries.filter(([, v]) => v > 0).slice(0, 3)
+  const topRiskDown = shapEntries.filter(([, v]) => v < 0).slice(0, 3)
   const visibleEntries = showAll ? shapEntries : shapEntries.slice(0, 12)
   const maxAbs = Math.max(0.05, ...shapEntries.map(([, v]) => Math.abs(v)))
 
   return (
     <div className="space-y-4">
-      {/* Probability vs Threshold Gauge */}
-      <div className="rounded-lg bg-purple-50 border border-purple-200 p-4 space-y-3">
-        <div className="flex flex-wrap justify-between items-center gap-2">
-          <div>
-            <p className="text-sm text-gray-700">
-              <strong>Payment difficulty probability:</strong>{' '}
-              <span className="text-purple-900 font-mono text-lg font-bold">
-                {probPct.toFixed(2)}%
-              </span>
-            </p>
-            <p className="text-sm mt-0.5">
-              <strong>Classification:</strong>{' '}
-              <span className={isHighRisk ? 'text-red-700 font-semibold' : 'text-emerald-700 font-semibold'}>
-                {isHighRisk ? 'High risk (≥ threshold)' : 'Lower risk (< threshold)'}
-              </span>
-            </p>
+      {/* Top Row: SVG Semi-Circle Gauge + Top Drivers */}
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+        {/* Semi-Circle SVG Gauge */}
+        <div className="md:col-span-5 rounded-xl bg-slate-50 border border-slate-200 p-4 flex flex-col items-center justify-between">
+          <div className="w-full flex justify-between items-center text-xs text-slate-500">
+            <span className="font-bold uppercase tracking-wide text-slate-700">Risk Gauge</span>
+            <span className="font-mono">{rel?.model_type ?? 'Model'}</span>
           </div>
-          <div className="text-right text-xs text-gray-500 space-y-0.5">
-            {rel?.version_tag && (
-              <p>Release: <span className="font-mono text-gray-700">{rel.version_tag}</span></p>
-            )}
-            {rel?.model_type && (
-              <p>Model: <span className="font-mono text-gray-700">{rel.model_type}</span></p>
-            )}
-            <p>Schema: <span className="font-mono text-gray-700">{pred.feature_schema_version}</span></p>
+
+          <svg viewBox="0 0 180 105" className="w-52 h-32 my-1" role="img" aria-label="Risk probability gauge">
+            {/* Background arc */}
+            <path
+              d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`}
+              fill="none"
+              stroke="#E2E8F0"
+              strokeWidth="14"
+              strokeLinecap="round"
+            />
+            {/* Value arc */}
+            <path
+              d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${px} ${py}`}
+              fill="none"
+              stroke={isHighRisk ? '#ED1C24' : '#059669'}
+              strokeWidth="14"
+              strokeLinecap="round"
+            />
+            {/* Threshold tick */}
+            <line x1={tx1} y1={ty1} x2={tx2} y2={ty2} stroke="#0F172A" strokeWidth="2.5" />
+            <text x={cx} y={cy - 16} textAnchor="middle" fontSize="22" fontWeight="800" fill="#0F172A">
+              {probPct.toFixed(1)}%
+            </text>
+            <text x={cx} y={cy + 2} textAnchor="middle" fontSize="10" fontWeight="600" fill={isHighRisk ? '#ED1C24' : '#059669'}>
+              {isHighRisk ? 'HIGH RISK (≥ threshold)' : 'LOWER RISK (< threshold)'}
+            </text>
+            <text x={20} y={102} fontSize="9" fill="#64748B">0%</text>
+            <text x={144} y={102} fontSize="9" fill="#64748B">100%</text>
+          </svg>
+
+          <div className="w-full text-[11px] text-slate-500 flex justify-between border-t border-slate-200 pt-2">
+            <span>Threshold: <strong className="font-mono text-slate-800">{thrPct.toFixed(2)}%</strong></span>
+            <span>Release: <strong className="font-mono text-slate-800">{rel?.version_tag ?? '—'}</strong></span>
           </div>
         </div>
 
-        {/* Visual bar 0% - 100% with threshold marker */}
-        <div className="pt-2">
-          <div className="flex justify-between text-[11px] text-gray-500 mb-1">
-            <span>0%</span>
-            <span>Decision threshold: {thrPct.toFixed(2)}%</span>
-            <span>100%</span>
+        {/* Top Positive vs Negative Drivers Summary */}
+        <div className="md:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="rounded-xl bg-rose-50/70 border border-rose-200 p-4 space-y-2">
+            <h4 className="text-xs font-bold uppercase tracking-wide text-rose-800">
+              ▲ Top Risk-Increasing Factors
+            </h4>
+            {topRiskUp.length === 0 ? (
+              <p className="text-xs text-slate-500">None</p>
+            ) : (
+              <ul className="space-y-1.5 text-xs">
+                {topRiskUp.map(([f, v]) => (
+                  <li key={f} className="flex justify-between gap-2">
+                    <span className="text-slate-700 truncate">{FIELD_LABELS[f] ?? f}</span>
+                    <span className="font-mono font-bold text-rose-700">+{v.toFixed(3)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
-          <div className="relative h-5 bg-white border border-purple-200 rounded-full overflow-hidden">
-            <div
-              className={`h-full transition-all ${isHighRisk ? 'bg-rose-500' : 'bg-emerald-500'}`}
-              style={{ width: `${Math.max(1.5, probPct)}%` }}
-            />
-            <div
-              title={`Threshold ${thrPct.toFixed(2)}%`}
-              className="absolute top-0 bottom-0 w-0.5 bg-gray-900"
-              style={{ left: `${thrPct}%` }}
-            />
-          </div>
-        </div>
 
-        {pred.out_of_domain_flag && (
-          <p className="text-sm text-orange-700 bg-orange-50 border border-orange-200 rounded px-3 py-1.5">
-            ⚠ Out-of-distribution flag raised — applicant inputs lie outside training IQR×3 bounds.
-          </p>
-        )}
+          <div className="rounded-xl bg-emerald-50/70 border border-emerald-200 p-4 space-y-2">
+            <h4 className="text-xs font-bold uppercase tracking-wide text-emerald-800">
+              ▼ Top Risk-Reducing Factors
+            </h4>
+            {topRiskDown.length === 0 ? (
+              <p className="text-xs text-slate-500">None</p>
+            ) : (
+              <ul className="space-y-1.5 text-xs">
+                {topRiskDown.map(([f, v]) => (
+                  <li key={f} className="flex justify-between gap-2">
+                    <span className="text-slate-700 truncate">{FIELD_LABELS[f] ?? f}</span>
+                    <span className="font-mono font-bold text-emerald-700">{v.toFixed(3)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {pred.out_of_domain_flag && (
+            <div className="sm:col-span-2 text-xs text-orange-800 bg-orange-50 border border-orange-200 rounded-lg px-3 py-2">
+              ⚠ Out-of-distribution flag raised — applicant inputs lie outside training IQR×3 bounds.
+            </div>
+          )}
+        </div>
       </div>
 
       {/* SHAP Diverging Bar Graph */}
       {shapEntries.length > 0 && (
-        <div className="rounded-lg bg-white border border-gray-200 p-4 space-y-3">
+        <div className="rounded-xl bg-white border border-slate-200 p-4 space-y-3">
           <div className="flex flex-wrap justify-between items-center gap-2">
             <div>
-              <h3 className="text-sm font-semibold text-gray-800">
-                SHAP Feature Attributions (log-odds)
+              <h3 className="text-sm font-bold text-slate-900">
+                SHAP Feature Attribution Graph (log-odds)
               </h3>
-              <p className="text-xs text-gray-500">
-                Left (green) lowers estimated risk · Right (red) increases estimated risk
+              <p className="text-xs text-slate-500">
+                Green (left) reduces default risk · Crimson (right) increases default risk
               </p>
             </div>
             {shapEntries.length > 12 && (
               <button
                 type="button"
                 onClick={() => setShowAll((s) => !s)}
-                className="text-xs text-indigo-600 hover:underline font-medium"
+                className="text-xs text-[#004C8F] hover:underline font-semibold"
               >
                 {showAll ? 'Show Top 12' : `Show All (${shapEntries.length})`}
               </button>
@@ -146,32 +196,32 @@ export function OfficerShapChart({ modelOutput, applicantData }: Props) {
               return (
                 <div key={field} className="grid grid-cols-12 items-center gap-2 text-xs">
                   <div className="col-span-5 truncate" title={`${field}: ${rawVal ?? 'derived'}`}>
-                    <span className="font-medium text-gray-700">
+                    <span className="font-medium text-slate-800">
                       {FIELD_LABELS[field] ?? field}
                     </span>
                     {rawVal !== undefined && (
-                      <span className="ml-1.5 text-gray-400 font-mono">
+                      <span className="ml-1.5 text-slate-400 font-mono">
                         ({String(rawVal)})
                       </span>
                     )}
                   </div>
-                  <div className="col-span-5 relative h-4 bg-gray-100 rounded overflow-hidden flex items-center">
-                    <div className="absolute left-1/2 top-0 bottom-0 w-px bg-gray-400 z-10" />
+                  <div className="col-span-5 relative h-4 bg-slate-100 rounded overflow-hidden flex items-center">
+                    <div className="absolute left-1/2 top-0 bottom-0 w-px bg-slate-400 z-10" />
                     {positive ? (
                       <div
-                        className="absolute left-1/2 h-3 bg-rose-500 rounded-r"
-                        style={{ width: `${Math.max(1, pct)}%` }}
+                        className="absolute left-1/2 h-3 bg-[#ED1C24] rounded-r"
+                        style={{ width: `${Math.max(1.5, pct)}%` }}
                       />
                     ) : (
                       <div
-                        className="absolute right-1/2 h-3 bg-emerald-500 rounded-l"
-                        style={{ width: `${Math.max(1, pct)}%` }}
+                        className="absolute right-1/2 h-3 bg-emerald-600 rounded-l"
+                        style={{ width: `${Math.max(1.5, pct)}%` }}
                       />
                     )}
                   </div>
                   <div
-                    className={`col-span-2 text-right font-mono ${
-                      positive ? 'text-rose-700' : 'text-emerald-700'
+                    className={`col-span-2 text-right font-mono font-semibold ${
+                      positive ? 'text-[#ED1C24]' : 'text-emerald-700'
                     }`}
                   >
                     {positive ? `+${val.toFixed(3)}` : val.toFixed(3)}
@@ -181,16 +231,16 @@ export function OfficerShapChart({ modelOutput, applicantData }: Props) {
             })}
           </div>
 
-          <div className="pt-2 border-t flex flex-wrap justify-between text-[11px] text-gray-500 gap-2">
+          <div className="pt-2 border-t border-slate-100 flex flex-wrap justify-between text-[11px] text-slate-500 gap-2">
             <span>
               Base value (log-odds):{' '}
-              <span className="font-mono text-gray-700">
+              <span className="font-mono text-slate-700">
                 {exp?.base_value !== null && exp?.base_value !== undefined ? exp.base_value.toFixed(4) : '—'}
               </span>
             </span>
             <span>
               Additivity error:{' '}
-              <span className="font-mono text-emerald-700">
+              <span className="font-mono text-emerald-700 font-semibold">
                 {exp?.additivity_error !== null && exp?.additivity_error !== undefined
                   ? `${exp.additivity_error.toExponential(2)} (< 1e-3 ✓)`
                   : '—'}
@@ -202,11 +252,11 @@ export function OfficerShapChart({ modelOutput, applicantData }: Props) {
 
       {/* Structured Reasons Summary */}
       {exp?.explanation_ok && exp.applicant_text && (
-        <div className="rounded-lg bg-gray-50 border p-3">
-          <p className="text-xs font-semibold text-gray-600 mb-1">
+        <div className="rounded-xl bg-slate-50 border border-slate-200 p-4">
+          <p className="text-xs font-bold uppercase tracking-wide text-slate-600 mb-2">
             Structured Risk Reasons ({exp.template_version})
           </p>
-          <pre className="whitespace-pre-wrap text-xs text-gray-700 overflow-auto max-h-48">
+          <pre className="whitespace-pre-wrap text-xs text-slate-700 overflow-auto max-h-48">
             {exp.applicant_text}
           </pre>
         </div>

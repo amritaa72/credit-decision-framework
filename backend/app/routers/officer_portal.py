@@ -248,7 +248,7 @@ def get_model_output(
     # Fetch prediction + explanation
     pred_row = db.execute(
         text("""
-            SELECT p.id, p.probability, p.predicted_label, p.ood_flag,
+            SELECT p.id, p.probability, p.predicted_class, p.out_of_domain_flag,
                    p.threshold_used, p.feature_schema_version,
                    e.applicant_text, e.explanation_ok, e.shap_values,
                    e.template_version, p.created_at
@@ -284,8 +284,8 @@ def get_model_output(
         "model_output_available": True,
         "prediction": {
             "probability": pred_row[1],
-            "predicted_label": pred_row[2],
-            "ood_flag": pred_row[3],
+            "predicted_class": pred_row[2],
+            "out_of_domain_flag": pred_row[3],
             "threshold_used": pred_row[4],
             "feature_schema_version": pred_row[5],
         },

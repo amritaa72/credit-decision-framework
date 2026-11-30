@@ -88,6 +88,12 @@ def upgrade():
         UNIQUE (application_id, officer_id)
     );
     CREATE INDEX ix_model_output_views_app ON model_output_views (application_id);
+
+    -- ── Grant runtime role access to new Stage 3 tables ─────────────────────
+    GRANT SELECT, INSERT ON officer_assessments TO cdf_app;
+    GRANT SELECT, INSERT ON outcomes TO cdf_app;
+    GRANT SELECT, INSERT ON model_output_views TO cdf_app;
+    GRANT SELECT, INSERT ON notifications TO cdf_app;
     """)
 
 

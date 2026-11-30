@@ -83,10 +83,51 @@ def _submit_app(client, app_id, headers):
     return r.json()
 
 
-def _insert_explanation(db_session, app_id: str, prediction_id: str, ok: bool = True):
-    """Insert a fake explanation row for tests that need one."""
-    import json
+def _insert_model_release(db_session) -> str:
+    """Insert a minimal model_releases row and return its id."""
+    rel_id = str(uuid.uuid4())
+    db_session.execute(text("""
+        INSERT INTO model_releases
+          (id, version_tag, artefact_path, artefact_sha256,
+           dataset_manifest_ref, preprocessing_version, feature_schema_version,
+           model_type, approval_status)
+        VALUES (:id, :tag, 'test/path', :sha, 'test-manifest',
+                'hc-preproc-v1', 'operational-v1', 'test', 'NOT_APPROVED')
+    """), {"id": rel_id, "tag": f"test-{rel_id[:8]}", "sha": "a" * 64})
+    db_session.commit()
+    return rel_id
+
+
+def _insert_model_prediction(db_session, app_id: str, rel_id: str) -> str:
+    """Insert a model_predictions row linked to a real data_version and return its id."""
+    dv_id = db_session.execute(
+        text("SELECT id FROM application_data_versions WHERE application_id=:a ORDER BY version_no DESC LIMIT 1"),
+        {"a": app_id}
+    ).scalar()
+    pred_id = str(uuid.uuid4())
+    db_session.execute(text("""
+        INSERT INTO model_predictions
+          (id, application_id, data_version_id, model_release_id,
+           probability, predicted_class, out_of_domain_flag,
+           threshold_used, feature_schema_version, preprocessing_version)
+        VALUES (:id, :app, :dv, :rel, 0.3, 0, false, 0.12, 'operational-v1', 'hc-preproc-v1')
+    """), {"id": pred_id, "app": app_id, "dv": str(dv_id), "rel": rel_id})
+    db_session.commit()
+    return pred_id
+
+
+def _insert_explanation(db_session, app_id: str, ok: bool = True):
+    """Insert model_release, model_prediction, and explanation rows.
+
+    Returns (exp_id, pred_id).
+    """
+    rel_id = _insert_model_release(db_session)
+    pred_id = _insert_model_prediction(db_session, app_id, rel_id)
     exp_id = str(uuid.uuid4())
+    dv_id = db_session.execute(
+        text("SELECT id FROM application_data_versions WHERE application_id=:a ORDER BY version_no DESC LIMIT 1"),
+        {"a": app_id}
+    ).scalar()
     text_val = (
         "PROTOTYPE RISK ESTIMATE (not a lending decision)\n\n"
         "Template version: hc-explain-v1"
@@ -99,17 +140,17 @@ def _insert_explanation(db_session, app_id: str, prediction_id: str, ok: bool = 
         VALUES (:id, :pred, :app, :dv, :rel, :ok, :fail, :txt, :tv)
     """), {
         "id": exp_id,
-        "pred": prediction_id,
+        "pred": pred_id,
         "app": app_id,
-        "dv": str(uuid.uuid4()),
-        "rel": str(uuid.uuid4()),
+        "dv": str(dv_id),
+        "rel": rel_id,
         "ok": ok,
         "fail": None if ok else "Test failure",
         "txt": text_val,
         "tv": "hc-explain-v1",
     })
     db_session.commit()
-    return exp_id
+    return exp_id, pred_id
 
 
 def _force_status(db_session, app_id: str, status: str):
@@ -134,7 +175,7 @@ class TestS3AccessControl:
         _submit_app(client, app_id, hB)
         _force_status(db_session, app_id, "RISK_ASSESSED")
         # Insert a fake explanation so the endpoint has something to find
-        _insert_explanation(db_session, app_id, str(uuid.uuid4()), ok=True)
+        _insert_explanation(db_session, app_id, ok=True)
 
         # Applicant A tries to access B's explanation
         r = client.get(f"/applications/{app_id}/explanation", headers=hA)
@@ -166,20 +207,8 @@ class TestS3OfficerTwoStepReveal:
         _, h_off, app_id = self._setup_officer_scenario(client, db_session)
 
         # Insert a fake prediction so there IS model output to block
-        pred_id = str(uuid.uuid4())
-        db_session.execute(text("""
-            INSERT INTO model_predictions
-              (id, application_id, data_version_id, model_release_id,
-               probability, predicted_label, ood_flag, threshold_used,
-               feature_schema_version)
-            VALUES (:id, :app, :dv, :rel, 0.3, 0, false, 0.12, 'operational-v1')
-        """), {
-            "id": pred_id,
-            "app": app_id,
-            "dv": str(uuid.uuid4()),
-            "rel": str(uuid.uuid4()),
-        })
-        db_session.commit()
+        rel_id = _insert_model_release(db_session)
+        pred_id = _insert_model_prediction(db_session, app_id, rel_id)
 
         # Try to get model output WITHOUT submitting assessment first
         r = client.get(f"/officer/applications/{app_id}/model-output", headers=h_off)
@@ -190,20 +219,8 @@ class TestS3OfficerTwoStepReveal:
         _, h_off, app_id = self._setup_officer_scenario(client, db_session)
 
         # Insert a fake prediction
-        pred_id = str(uuid.uuid4())
-        db_session.execute(text("""
-            INSERT INTO model_predictions
-              (id, application_id, data_version_id, model_release_id,
-               probability, predicted_label, ood_flag, threshold_used,
-               feature_schema_version)
-            VALUES (:id, :app, :dv, :rel, 0.3, 0, false, 0.12, 'operational-v1')
-        """), {
-            "id": pred_id,
-            "app": app_id,
-            "dv": str(uuid.uuid4()),
-            "rel": str(uuid.uuid4()),
-        })
-        db_session.commit()
+        rel_id = _insert_model_release(db_session)
+        pred_id = _insert_model_prediction(db_session, app_id, rel_id)
 
         # Submit assessment first
         r = client.post(
@@ -320,7 +337,7 @@ class TestS3ExplanationEndpoint:
         _force_status(db_session, app_id, "RISK_ASSESSED")
 
         # Insert a good explanation
-        _insert_explanation(db_session, app_id, str(uuid.uuid4()), ok=True)
+        _insert_explanation(db_session, app_id, ok=True)
 
         r = client.get(f"/applications/{app_id}/explanation", headers=h_app)
         assert r.status_code == 200, f"Got {r.status_code}: {r.text}"

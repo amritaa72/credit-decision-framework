@@ -254,9 +254,9 @@ class TestExplanationFailure:
         # hasattr(pipeline, "named_steps") is True on a plain MagicMock, so the
         # explainer tries pipeline.named_steps["prep"] — make that raise.
         mock_pipeline = MagicMock()
-        mock_pipeline.named_steps.__getitem__ = MagicMock(
-            side_effect=RuntimeError("SHAP boom")
-        )
+        # MagicMock configures magic methods at the class level; use .side_effect
+        # on the already-configured __getitem__ magic mock (not instance attribute).
+        mock_pipeline.named_steps.__getitem__.side_effect = RuntimeError("SHAP boom")
 
         result = explain_prediction(
             db=mock_db,

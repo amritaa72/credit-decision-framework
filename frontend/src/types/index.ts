@@ -61,8 +61,8 @@ export interface ModelOutput {
   model_output_available: boolean
   prediction?: {
     probability: number
-    predicted_label: number
-    ood_flag: boolean
+    predicted_class: number
+    out_of_domain_flag: boolean
     threshold_used: number
     feature_schema_version: string
   }

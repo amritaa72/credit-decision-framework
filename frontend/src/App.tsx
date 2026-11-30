@@ -12,6 +12,7 @@
  */
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { ProtectedRoute } from './components/ProtectedRoute'
 
 import Login from './pages/Login'
@@ -19,6 +20,7 @@ import ApplicantDashboard from './pages/applicant/Dashboard'
 import Apply from './pages/applicant/Apply'
 import ApplicationStatus from './pages/applicant/ApplicationStatus'
 import ExplanationPage from './pages/applicant/Explanation'
+import Notifications from './pages/applicant/Notifications'
 import OfficerQueue from './pages/officer/Queue'
 import ApplicationReview from './pages/officer/ApplicationReview'
 
@@ -32,44 +34,50 @@ function RootRedirect() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<RootRedirect />} />
-          <Route path="/login" element={<Login />} />
+    <ErrorBoundary>
+      <AuthProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/" element={<RootRedirect />} />
+            <Route path="/login" element={<Login />} />
 
-          {/* Applicant routes */}
-          <Route
-            path="/dashboard"
-            element={<ProtectedRoute requiredRole="applicant"><ApplicantDashboard /></ProtectedRoute>}
-          />
-          <Route
-            path="/apply"
-            element={<ProtectedRoute requiredRole="applicant"><Apply /></ProtectedRoute>}
-          />
-          <Route
-            path="/applications/:id"
-            element={<ProtectedRoute requiredRole="applicant"><ApplicationStatus /></ProtectedRoute>}
-          />
-          <Route
-            path="/applications/:id/explanation"
-            element={<ProtectedRoute requiredRole="applicant"><ExplanationPage /></ProtectedRoute>}
-          />
+            {/* Applicant routes */}
+            <Route
+              path="/dashboard"
+              element={<ProtectedRoute requiredRole="applicant"><ApplicantDashboard /></ProtectedRoute>}
+            />
+            <Route
+              path="/apply"
+              element={<ProtectedRoute requiredRole="applicant"><Apply /></ProtectedRoute>}
+            />
+            <Route
+              path="/notifications"
+              element={<ProtectedRoute requiredRole="applicant"><Notifications /></ProtectedRoute>}
+            />
+            <Route
+              path="/applications/:id"
+              element={<ProtectedRoute requiredRole="applicant"><ApplicationStatus /></ProtectedRoute>}
+            />
+            <Route
+              path="/applications/:id/explanation"
+              element={<ProtectedRoute requiredRole="applicant"><ExplanationPage /></ProtectedRoute>}
+            />
 
-          {/* Officer routes */}
-          <Route
-            path="/officer"
-            element={<ProtectedRoute requiredRole="officer"><OfficerQueue /></ProtectedRoute>}
-          />
-          <Route
-            path="/officer/applications/:id"
-            element={<ProtectedRoute requiredRole="officer"><ApplicationReview /></ProtectedRoute>}
-          />
+            {/* Officer routes */}
+            <Route
+              path="/officer"
+              element={<ProtectedRoute requiredRole="officer"><OfficerQueue /></ProtectedRoute>}
+            />
+            <Route
+              path="/officer/applications/:id"
+              element={<ProtectedRoute requiredRole="officer"><ApplicationReview /></ProtectedRoute>}
+            />
 
-          {/* Catch-all */}
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </BrowserRouter>
-    </AuthProvider>
+            {/* Catch-all */}
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </BrowserRouter>
+      </AuthProvider>
+    </ErrorBoundary>
   )
 }

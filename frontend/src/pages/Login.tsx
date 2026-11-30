@@ -36,9 +36,11 @@ export default function Login() {
         else navigate('/dashboard')
       }
     } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
-        'Request failed. Please try again.'
+      const raw = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
+      const msg = Array.isArray(raw)
+        ? raw.map((item: { msg?: string; loc?: string[] }) =>
+            `${item.loc?.slice(1).join('.') ?? 'input'}: ${item.msg ?? 'invalid'}`).join(' | ')
+        : (typeof raw === 'string' ? raw : 'Request failed. Please try again.')
       setError(msg)
     } finally {
       setLoading(false)

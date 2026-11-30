@@ -29,6 +29,16 @@ interface AppDetail {
   feature_schema_version: string
 }
 
+function formatApiError(err: unknown, fallback: string): string {
+  const raw = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
+  if (typeof raw === 'string') return raw
+  if (Array.isArray(raw)) {
+    return raw.map((e: { msg?: string; loc?: string[] }) =>
+      `${e.loc?.slice(1).join('.') ?? 'input'}: ${e.msg ?? 'invalid'}`).join(' | ')
+  }
+  return fallback
+}
+
 export default function ApplicationReview() {
   const { id } = useParams<{ id: string }>()
 
@@ -60,10 +70,7 @@ export default function ApplicationReview() {
       await officerApi.submitAssessment(id, assessmentText)
       setStep('C')
     } catch (err: unknown) {
-      setError(
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
-        'Failed to submit assessment.'
-      )
+      setError(formatApiError(err, 'Failed to submit assessment.'))
     } finally {
       setSubmitting(false)
     }
@@ -79,10 +86,7 @@ export default function ApplicationReview() {
       setModelOutput(r.data)
       setStep('D')
     } catch (err: unknown) {
-      setError(
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
-        'Failed to retrieve model output.'
-      )
+      setError(formatApiError(err, 'Failed to retrieve model output.'))
     } finally {
       setSubmitting(false)
     }
@@ -97,10 +101,7 @@ export default function ApplicationReview() {
       await officerApi.recordOutcome(id, decision, rationale)
       setStep('done')
     } catch (err: unknown) {
-      setError(
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
-        'Failed to record outcome.'
-      )
+      setError(formatApiError(err, 'Failed to record outcome.'))
     } finally {
       setSubmitting(false)
     }
@@ -214,11 +215,11 @@ export default function ApplicationReview() {
                   </p>
                   <p className="text-sm mt-1">
                     <strong>Model prediction:</strong>{' '}
-                    <span className={modelOutput.prediction.predicted_label === 1 ? 'text-red-600' : 'text-green-600'}>
-                      {modelOutput.prediction.predicted_label === 1 ? 'High risk' : 'Lower risk'}
+                    <span className={modelOutput.prediction.predicted_class === 1 ? 'text-red-600' : 'text-green-600'}>
+                      {modelOutput.prediction.predicted_class === 1 ? 'High risk' : 'Lower risk'}
                     </span>
                   </p>
-                  {modelOutput.prediction.ood_flag && (
+                  {modelOutput.prediction.out_of_domain_flag && (
                     <p className="text-sm text-orange-700 mt-1">
                       ⚠ Out-of-distribution flag raised — model confidence may be lower.
                     </p>

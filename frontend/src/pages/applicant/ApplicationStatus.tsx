@@ -11,6 +11,18 @@ const EXPLAINED_STATES = new Set([
   'RISK_ASSESSED', 'PENDING_HUMAN_REVIEW', 'HUMAN_REVIEW_IN_PROGRESS', 'OUTCOME_RECORDED',
 ])
 
+const PROCESSING_STATES = new Set(['SUBMITTED', 'VALIDATING'])
+
+function formatError(err: unknown, fallback: string): string {
+  const raw = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
+  if (typeof raw === 'string') return raw
+  if (Array.isArray(raw)) {
+    return raw.map((e: { msg?: string; loc?: string[] }) =>
+      `${e.loc?.slice(1).join('.') ?? '?'}: ${e.msg ?? 'invalid'}`).join(' | ')
+  }
+  return fallback
+}
+
 export default function ApplicationStatus() {
   const { id } = useParams<{ id: string }>()
   const [app, setApp] = useState<Application | null>(null)
@@ -19,9 +31,27 @@ export default function ApplicationStatus() {
 
   useEffect(() => {
     if (!id) return
-    applicantApi.getApplication(id)
-      .then((r) => setApp(r.data))
-      .catch(() => setError('Application not found.'))
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+
+    async function load() {
+      try {
+        const r = await applicantApi.getApplication(id!)
+        if (cancelled) return
+        setApp(r.data)
+        if (PROCESSING_STATES.has(r.data.status)) {
+          timer = setTimeout(load, 2000)
+        }
+      } catch {
+        if (!cancelled) setError('Application not found.')
+      }
+    }
+
+    load()
+    return () => {
+      cancelled = true
+      if (timer) clearTimeout(timer)
+    }
   }, [id])
 
   async function handleSubmit() {
@@ -30,11 +60,14 @@ export default function ApplicationStatus() {
     try {
       const r = await applicantApi.submitApplication(id)
       setApp(r.data)
+      if (PROCESSING_STATES.has(r.data.status)) {
+        // Trigger a delayed re-fetch to reflect background scoring
+        setTimeout(() => {
+          applicantApi.getApplication(id).then((res) => setApp(res.data)).catch(() => {})
+        }, 2000)
+      }
     } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
-        'Could not submit application.'
-      setError(msg)
+      setError(formatError(err, 'Could not submit application.'))
     } finally {
       setSubmitting(false)
     }

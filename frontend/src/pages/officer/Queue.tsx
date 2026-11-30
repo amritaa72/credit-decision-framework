@@ -13,6 +13,9 @@ interface QueueItem {
   id: string
   status: ApplicationStatus
   created_at: string
+  data_version?: number
+  updated_at?: string
+  applicant_ref?: string
 }
 
 export default function OfficerQueue() {
@@ -62,9 +65,26 @@ export default function OfficerQueue() {
           {queue.map((item) => (
             <div key={item.id} className="bg-white rounded-lg border p-4 flex justify-between items-center shadow-sm">
               <div>
-                <p className="text-xs font-mono text-gray-400">{item.id}</p>
+                <div className="flex items-center gap-2">
+                  <p className="text-xs font-mono text-gray-400">{item.id}</p>
+                  {item.data_version !== undefined && (
+                    <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[11px] font-semibold">
+                      v{item.data_version}
+                    </span>
+                  )}
+                  {item.applicant_ref && (
+                    <span className="text-[11px] text-gray-500 font-mono">
+                      Applicant #{item.applicant_ref}
+                    </span>
+                  )}
+                </div>
                 <p className="text-sm text-gray-600 mt-0.5">
-                  Submitted: {new Date(item.created_at).toLocaleString()}
+                  Created: {new Date(item.created_at).toLocaleString()}
+                  {item.updated_at && item.updated_at !== item.created_at && (
+                    <span className="ml-2 text-xs text-gray-400">
+                      · Updated: {new Date(item.updated_at).toLocaleString()}
+                    </span>
+                  )}
                 </p>
                 <div className="mt-1.5">
                   <StatusBadge status={item.status} />

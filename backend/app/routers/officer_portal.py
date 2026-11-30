@@ -105,7 +105,7 @@ def queue(
     states = [status] if status else [*_QUEUE_STATES, "SUBMITTED"]
     rows = db.execute(
         text("""
-            SELECT id, status, created_at
+            SELECT id, status, created_at, current_version_no, updated_at, applicant_id
             FROM applications
             WHERE status = ANY(:states)
             ORDER BY created_at
@@ -113,7 +113,47 @@ def queue(
         {"states": states},
     ).all()
     return [
-        {"id": str(r[0]), "status": r[1], "created_at": r[2].isoformat()}
+        {
+            "id": str(r[0]),
+            "status": r[1],
+            "created_at": r[2].isoformat(),
+            "data_version": r[3],
+            "updated_at": r[4].isoformat() if r[4] else r[2].isoformat(),
+            "applicant_ref": str(r[5])[:8],
+        }
+        for r in rows
+    ]
+
+
+@router.get("/applications/{app_id}/versions")
+def application_versions(
+    app_id: str,
+    user: CurrentUser = Depends(officer_only),
+    db: Session = Depends(get_db),
+):
+    """Return all immutable data versions for an application (newest first)."""
+    aid = _uuid(app_id)
+    _get_app(db, aid)
+    rows = db.execute(
+        text("""
+            SELECT v.version_no, v.data, v.feature_schema_version, v.reason, v.created_at,
+                   u.role AS created_by_role
+            FROM application_data_versions v
+            JOIN users u ON u.id = v.created_by
+            WHERE v.application_id = :a
+            ORDER BY v.version_no DESC
+        """),
+        {"a": aid},
+    ).all()
+    return [
+        {
+            "version_no": r[0],
+            "data": r[1],
+            "feature_schema_version": r[2],
+            "reason": r[3],
+            "created_at": r[4].isoformat(),
+            "created_by_role": r[5],
+        }
         for r in rows
     ]
 
@@ -247,15 +287,18 @@ def get_model_output(
         {"a": aid, "o": user.id},
     )
 
-    # Fetch prediction + explanation
+    # Fetch prediction + explanation + model release metadata
     pred_row = db.execute(
         text("""
             SELECT p.id, p.probability, p.predicted_class, p.out_of_domain_flag,
                    p.threshold_used, p.feature_schema_version,
                    e.applicant_text, e.explanation_ok, e.shap_values,
-                   e.template_version, p.created_at
+                   e.template_version, p.created_at,
+                   e.base_value, e.additivity_error,
+                   mr.version_tag, mr.model_type
             FROM model_predictions p
             LEFT JOIN explanations e ON e.prediction_id = p.id
+            LEFT JOIN model_releases mr ON mr.id = p.model_release_id
             WHERE p.application_id = :a
             ORDER BY p.created_at DESC
             LIMIT 1
@@ -291,11 +334,17 @@ def get_model_output(
             "threshold_used": pred_row[4],
             "feature_schema_version": pred_row[5],
         },
+        "model_release": {
+            "version_tag": pred_row[13],
+            "model_type": pred_row[14],
+        },
         "explanation": {
             "applicant_text": pred_row[6],
             "explanation_ok": pred_row[7],
             "shap_values": pred_row[8],     # raw SHAP given to officer (not applicant)
             "template_version": pred_row[9],
+            "base_value": pred_row[11],
+            "additivity_error": pred_row[12],
         },
         "model_viewed_at": pred_row[10].isoformat() if pred_row[10] else None,
         "prototype_disclaimer": PROTOTYPE_NOTE,

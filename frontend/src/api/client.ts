@@ -65,6 +65,11 @@ export const applicantApi = {
 
   getApplication: (id: string) => apiClient.get(`/applications/${id}`),
 
+  listVersions: (id: string) => apiClient.get(`/applications/${id}/versions`),
+
+  createVersion: (id: string, data: Record<string, unknown>, reason: string) =>
+    apiClient.post(`/applications/${id}/versions`, { data, reason }),
+
   submitApplication: (id: string) => apiClient.post(`/applications/${id}/submit`),
 
   getExplanation: (id: string) => apiClient.get(`/applications/${id}/explanation`),
@@ -82,6 +87,8 @@ export const officerApi = {
   getQueue: () => apiClient.get('/officer/applications'),
 
   getApplication: (id: string) => apiClient.get(`/officer/applications/${id}`),
+
+  getVersions: (id: string) => apiClient.get(`/officer/applications/${id}/versions`),
 
   submitAssessment: (id: string, assessmentText: string) =>
     apiClient.post(`/officer/applications/${id}/assess`, { assessment_text: assessmentText }),

@@ -1,5 +1,6 @@
 import json
 from fastapi import APIRouter, Depends, Header, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -11,6 +12,12 @@ from ..state_machine import Actor, IllegalTransition, apply_transition
 
 router = APIRouter(prefix="/applications", tags=["applicant"])
 applicant_only = require_roles("applicant")
+
+
+class NewVersionIn(BaseModel):
+    data: ApplicationData
+    reason: str = Field(min_length=3, max_length=500)
+
 
 _COLS = """a.id,a.status,a.current_version_no,a.created_at,v.data,v.feature_schema_version"""
 _JOIN = """FROM applications a JOIN application_data_versions v
@@ -71,6 +78,77 @@ def list_own(user: CurrentUser = Depends(applicant_only), db: Session = Depends(
 @router.get("/{app_id}")
 def get_own(app_id: str, user: CurrentUser = Depends(applicant_only), db: Session = Depends(get_db)):
     return _out(_own(db, _uuid(app_id), user))
+
+
+@router.get("/{app_id}/versions")
+def list_versions(app_id: str, user: CurrentUser = Depends(applicant_only), db: Session = Depends(get_db)):
+    """Return all immutable data versions for an application (newest first)."""
+    aid = _uuid(app_id)
+    _own(db, aid, user)
+    rows = db.execute(
+        text("""
+            SELECT version_no, data, feature_schema_version, reason, created_at
+            FROM application_data_versions
+            WHERE application_id = :a
+            ORDER BY version_no DESC
+        """),
+        {"a": aid},
+    ).all()
+    return [
+        {
+            "version_no": r[0],
+            "data": r[1],
+            "feature_schema_version": r[2],
+            "reason": r[3],
+            "created_at": r[4].isoformat(),
+        }
+        for r in rows
+    ]
+
+
+@router.post("/{app_id}/versions", status_code=201)
+def create_version(
+    app_id: str,
+    body: NewVersionIn,
+    user: CurrentUser = Depends(applicant_only),
+    db: Session = Depends(get_db),
+):
+    """Append a new immutable data version (n+1) while preserving all prior versions."""
+    aid = _uuid(app_id)
+    cur = _own(db, aid, user)
+    if cur[1] == "OUTCOME_RECORDED":
+        raise HTTPException(409, "Cannot add a new version after an outcome has been recorded")
+    next_ver = int(cur[2]) + 1
+    db.execute(
+        text("""
+            INSERT INTO application_data_versions
+              (application_id, version_no, data, feature_schema_version, created_by, reason)
+            VALUES (:a, :v, CAST(:d AS jsonb), :f, :u, :r)
+        """),
+        {
+            "a": aid,
+            "v": next_ver,
+            "d": json.dumps(body.data.model_dump()),
+            "f": FEATURE_SCHEMA_VERSION,
+            "u": user.id,
+            "r": body.reason.strip(),
+        },
+    )
+    db.execute(
+        text("UPDATE applications SET current_version_no=:v, updated_at=now() WHERE id=:a"),
+        {"v": next_ver, "a": aid},
+    )
+    audit.record(
+        db,
+        actor_id=user.id,
+        actor_role="applicant",
+        action="application.version_created",
+        entity_type="application",
+        entity_id=aid,
+        payload={"version_no": next_ver, "reason": body.reason.strip(), "feature_schema": FEATURE_SCHEMA_VERSION},
+    )
+    db.commit()
+    return _out(_own(db, aid, user))
 
 
 @router.post("/{app_id}/submit")

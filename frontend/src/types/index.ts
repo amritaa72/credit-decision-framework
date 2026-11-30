@@ -56,6 +56,15 @@ export interface OfficerAssessment {
   message: string
 }
 
+export interface ApplicationVersion {
+  version_no: number
+  data: Record<string, unknown>
+  feature_schema_version: string
+  reason: string
+  created_at: string
+  created_by_role?: string
+}
+
 export interface ModelOutput {
   application_id: string
   model_output_available: boolean
@@ -66,11 +75,17 @@ export interface ModelOutput {
     threshold_used: number
     feature_schema_version: string
   }
+  model_release?: {
+    version_tag: string | null
+    model_type: string | null
+  }
   explanation?: {
     applicant_text: string
     explanation_ok: boolean
     shap_values: Record<string, number> | null
     template_version: string
+    base_value?: number | null
+    additivity_error?: number | null
   }
   message?: string
   prototype_disclaimer: string

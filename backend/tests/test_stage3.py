@@ -360,3 +360,39 @@ class TestS3ExplanationEndpoint:
         # Status is SUBMITTED — explanation must not be available yet
         r = client.get(f"/applications/{app_id}/explanation", headers=h_app)
         assert r.status_code == 404
+
+
+
+class TestS3VersioningAndOfficerShap:
+
+    def test_applicant_and_officer_version_history(self, client, db_session):
+        """New versions append immutable rows (v1 preserved alongside v2) with timestamps & reasons."""
+        h_app = _reg_login(client, f"ver-a-{uuid.uuid4().hex[:6]}@test.com", "pw_A_12345!!")
+        h_other = _reg_login(client, f"ver-b-{uuid.uuid4().hex[:6]}@test.com", "pw_B_12345!!")
+        h_off = _reg_login(client, f"ver-o-{uuid.uuid4().hex[:6]}@test.com", "pw_O_12345!!",
+                           role="officer", db_session=db_session)
+
+        app_id = _create_app(client, h_app)
+        v1 = client.get(f"/applications/{app_id}", headers=h_app).json()
+        updated_data = dict(v1["data"], AMT_INCOME_TOTAL=120000)
+
+        r_new = client.post(
+            f"/applications/{app_id}/versions",
+            json={"data": updated_data, "reason": "Updated annual income after payslip check"},
+            headers=h_app,
+        )
+        assert r_new.status_code == 201, r_new.text
+        assert r_new.json()["data_version"] == 2
+
+        vers = client.get(f"/applications/{app_id}/versions", headers=h_app).json()
+        assert [v["version_no"] for v in vers] == [2, 1]
+        assert vers[0]["reason"] == "Updated annual income after payslip check"
+        assert vers[1]["data"]["AMT_INCOME_TOTAL"] == 90000
+
+        # Ownership isolation: foreign applicant gets 404
+        assert client.get(f"/applications/{app_id}/versions", headers=h_other).status_code == 404
+
+        # Officer sees all versions
+        off_vers = client.get(f"/officer/applications/{app_id}/versions", headers=h_off)
+        assert off_vers.status_code == 200
+        assert [v["version_no"] for v in off_vers.json()] == [2, 1]

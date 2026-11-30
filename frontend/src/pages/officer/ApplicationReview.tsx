@@ -17,7 +17,9 @@ import { useParams, Link } from 'react-router-dom'
 import { officerApi } from '../../api/client'
 import { StatusBadge } from '../../components/StatusBadge'
 import { PrototypeDisclaimer } from '../../components/PrototypeDisclaimer'
-import type { ApplicationStatus, ModelOutput } from '../../types'
+import { OfficerShapChart } from '../../components/OfficerShapChart'
+import { VersionHistoryPanel } from '../../components/VersionHistoryPanel'
+import type { ApplicationStatus, ApplicationVersion, ModelOutput } from '../../types'
 
 type Step = 'A' | 'B' | 'C' | 'D' | 'done'
 
@@ -43,6 +45,7 @@ export default function ApplicationReview() {
   const { id } = useParams<{ id: string }>()
 
   const [app, setApp] = useState<AppDetail | null>(null)
+  const [versions, setVersions] = useState<ApplicationVersion[]>([])
   const [step, setStep] = useState<Step>('A')
   const [assessmentText, setAssessmentText] = useState('')
   const [modelOutput, setModelOutput] = useState<ModelOutput | null>(null)
@@ -52,11 +55,15 @@ export default function ApplicationReview() {
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
 
-  // Step A: load application (triggers HUMAN_REVIEW_IN_PROGRESS transition)
+  // Step A: load application (triggers HUMAN_REVIEW_IN_PROGRESS transition) + version history
   useEffect(() => {
     if (!id) return
-    officerApi.getApplication(id)
-      .then((r) => { setApp(r.data); setStep('B') })
+    Promise.all([officerApi.getApplication(id), officerApi.getVersions(id)])
+      .then(([appRes, verRes]) => {
+        setApp(appRes.data)
+        setVersions(verRes.data)
+        setStep('B')
+      })
       .catch(() => setError('Failed to load application.'))
       .finally(() => setLoading(false))
   }, [id])
@@ -127,7 +134,9 @@ export default function ApplicationReview() {
           </div>
 
           <div className="mt-3">
-            <h2 className="text-sm font-semibold text-gray-700 mb-2">Applicant Data</h2>
+            <h2 className="text-sm font-semibold text-gray-700 mb-2">
+              Applicant Data (Current: v{app.data_version})
+            </h2>
             <div className="rounded bg-gray-50 border p-4 text-xs font-mono overflow-auto max-h-72">
               {Object.entries(app.data).map(([k, v]) => (
                 <div key={k} className="flex gap-2">
@@ -139,6 +148,8 @@ export default function ApplicationReview() {
           </div>
         </div>
       )}
+
+      {versions.length > 0 && <VersionHistoryPanel versions={versions} />}
 
       {/* Step B: Assessment */}
       {step === 'B' && (
@@ -205,39 +216,7 @@ export default function ApplicationReview() {
               <h2 className="text-base font-semibold text-gray-800">Model Output</h2>
             </div>
             {modelOutput.model_output_available && modelOutput.prediction ? (
-              <div className="space-y-2">
-                <div className="rounded bg-purple-50 border border-purple-200 p-4">
-                  <p className="text-sm">
-                    <strong>Payment difficulty probability:</strong>{' '}
-                    <span className="text-purple-800 font-mono text-lg">
-                      {(modelOutput.prediction.probability * 100).toFixed(1)}%
-                    </span>
-                  </p>
-                  <p className="text-sm mt-1">
-                    <strong>Model prediction:</strong>{' '}
-                    <span className={modelOutput.prediction.predicted_class === 1 ? 'text-red-600' : 'text-green-600'}>
-                      {modelOutput.prediction.predicted_class === 1 ? 'High risk' : 'Lower risk'}
-                    </span>
-                  </p>
-                  {modelOutput.prediction.out_of_domain_flag && (
-                    <p className="text-sm text-orange-700 mt-1">
-                      ⚠ Out-of-distribution flag raised — model confidence may be lower.
-                    </p>
-                  )}
-                  <p className="text-xs text-gray-400 mt-1">
-                    Threshold: {modelOutput.prediction.threshold_used?.toFixed(4)} ·{' '}
-                    Schema: {modelOutput.prediction.feature_schema_version}
-                  </p>
-                </div>
-                {modelOutput.explanation?.explanation_ok && (
-                  <div className="rounded bg-gray-50 border p-3">
-                    <p className="text-xs font-semibold text-gray-600 mb-1">SHAP Explanation (officer view)</p>
-                    <pre className="whitespace-pre-wrap text-xs text-gray-700 overflow-auto max-h-40">
-                      {modelOutput.explanation.applicant_text}
-                    </pre>
-                  </div>
-                )}
-              </div>
+              <OfficerShapChart modelOutput={modelOutput} applicantData={app?.data} />
             ) : (
               <p className="text-sm text-orange-700 bg-orange-50 border border-orange-200 rounded p-3">
                 {modelOutput.message ?? 'No model output available. Use your independent assessment.'}

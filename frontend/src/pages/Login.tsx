@@ -28,10 +28,9 @@ export default function Login() {
         setError('Registered successfully — please log in.')
       } else {
         const res = await authApi.login(email, password)
-        const { access_token, role, expires_at } = res.data
-        // Get user id
-        const meRes = await authApi.me()
-        login(access_token, role as Role, meRes.data.id, expires_at)
+        const { access_token, role, expires_at, user_id } = res.data
+        // user_id is returned directly by the login endpoint — no extra round-trip needed
+        login(access_token, role as Role, user_id, expires_at)
         if (role === 'officer') navigate('/officer')
         else if (role === 'admin') navigate('/admin')
         else navigate('/dashboard')

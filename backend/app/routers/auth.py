@@ -50,7 +50,8 @@ def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
                      {"u": u[0], "h": th, "x": exp}).scalar()
     audit.record(db, actor_id=u[0], actor_role=u[2], action="auth.login", entity_type="session", entity_id=sid)
     db.commit()
-    return {"access_token": token, "token_type": "bearer", "expires_at": exp.isoformat(), "role": u[2]}
+    return {"access_token": token, "token_type": "bearer", "expires_at": exp.isoformat(),
+            "role": u[2], "user_id": str(u[0])}
 
 
 @router.post("/logout")

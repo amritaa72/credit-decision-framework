@@ -1,10 +1,25 @@
 import os, subprocess, sys, uuid
+from pathlib import Path
 import pytest
+from dotenv import dotenv_values
 from sqlalchemy import create_engine, text
+
+# Auto-load .env from repo root when invoked directly in cmd.exe/PowerShell,
+# targeting *_test so plain `python -m pytest tests/ -v` works safely.
+_env_path = Path(__file__).resolve().parents[2] / ".env"
+if _env_path.exists():
+    _vals = dotenv_values(_env_path)
+    for _k in ("DATABASE_URL", "OWNER_DATABASE_URL", "AUDIT_HMAC_KEY"):
+        if not os.environ.get(_k) and _vals.get(_k):
+            _v = _vals[_k]
+            if _k in ("DATABASE_URL", "OWNER_DATABASE_URL") and _v.rstrip("/").endswith("/cdf"):
+                _v = _v.rstrip("/") + "_test"
+            os.environ[_k] = _v
 
 for v in ("DATABASE_URL", "OWNER_DATABASE_URL", "AUDIT_HMAC_KEY"):
     assert os.environ.get(v), f"{v} must be set (see .env.example); tests run against real PostgreSQL"
 assert os.environ["DATABASE_URL"].rstrip("/").endswith("_test"), "refusing to run tests on a non-test database"
+assert os.environ["OWNER_DATABASE_URL"].rstrip("/").endswith("_test"), "refusing to run tests on a non-test database"
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))            # backend/
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(__file__))))  # repo root (for ml/)
 

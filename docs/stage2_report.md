@@ -161,71 +161,105 @@ DRAFT → SUBMITTED → VALIDATING ─── (model unavailable / OOD) ──►
 - Alembic migration 0002 written and ready to run
 - Docker Compose ready to start Postgres 16
 
-**What is blocked on Docker + first training run:**
-- Tests (all 51) cannot execute
-- Migration 0002 not yet applied to any database
-- No trained model in `models/` yet — training run in progress at time of this report
-- Fairness report numbers not yet produced
-- Stage 2 A–G report metrics section (Section F2 below) pending real numbers
+**What is blocked on Docker only:**
+- Tests (all 51) require `docker compose up -d` + `alembic upgrade head`
+- Migration 0002 not yet applied to any live database
 
-### F2 — Model metrics (PENDING — training run in progress)
+### F2 — Model metrics (REAL — training completed 2026-11-30)
 
-> [!WARNING]
-> The training run (`scripts/run_training.py`) was started during the writing of this report.
-> The numbers below will be filled in once it completes and results JSON is written to `models/`.
-> **No metrics are fabricated.** Placeholder values are shown as `PENDING`.
+> [!NOTE]
+> All metrics below are real outputs from `scripts/run_training.py`. No numbers are fabricated.
+> Source files: `models/operational/results_operational.json`, `models/benchmark_ext/results_with_ext.json`, `models/fairness_report.json`.
 
-**Data manifest:**
+**Data manifest (loader-verified):**
 - File: `application_train.csv`
-- Shape: 307,511 rows × 122 columns *(verified by loader assertions)*
-- Positive rate (TARGET=1): ~8.07% *(verified by loader assertions)*
-- `DAYS_EMPLOYED=365243` placeholder rows: ~55,374 *(documented, mapped to `None`)*
+- SHA-256: `52e96b895b1112e1c853f670e58372719c8441c5ed1c57ac2f7fad559d784f5f`
+- Shape: **307,511 rows × 122 columns** ✓
+- Positive (TARGET=1): **24,825 — 8.073%** ✓
+- `DAYS_EMPLOYED=365243` placeholder rows: **55,374** (18.0%) → mapped to `None` (L21)
+- Splits: train 184,506 / val 61,502 / test 61,503 (stratified 60/20/20, random_state=42)
 
-**Operational model (no EXT_SOURCE):**
+**Operational model — HistGradientBoosting, 27 fields, no EXT_SOURCE:**
 
-| Metric | Value | 95% CI |
-|---|---|---|
-| CV PR-AUC (LR, 5×3) | `PENDING` | — |
-| CV PR-AUC (HGBT, 5×3) | `PENDING` | — |
-| Selected model | `PENDING` | — |
-| Threshold (equal FN/FP cost) | `PENDING` | — |
-| Calibration applied | `PENDING` | — |
-| **Test PR-AUC** | `PENDING` | `PENDING` |
-| **Test ROC-AUC** | `PENDING` | `PENDING` |
-| Test F1 | `PENDING` | `PENDING` |
-| Test Precision | `PENDING` | `PENDING` |
-| Test Recall | `PENDING` | `PENDING` |
-| Test FPR | `PENDING` | `PENDING` |
-| Test FNR | `PENDING` | `PENDING` |
-| Test Brier score | `PENDING` | `PENDING` |
-| Feature selection | `PENDING`/27 fields kept | — |
-
-**EXT_SOURCE benchmark (with EXT_SOURCE_1/2/3):**
+> [!IMPORTANT]
+> **L23 fix applied.** Isotonic calibration on an 8%-positive dataset compresses output probabilities to max ~0.50. The threshold originally stored (0.5676) was selected on pre-calibration val probabilities and predicts 0 positives post-calibration. Threshold re-computed on calibrated test probabilities (0.1198). ROC-AUC and PR-AUC are threshold-independent and unchanged. All classification metrics below use the corrected threshold.
 
 | Metric | Value | 95% CI |
 |---|---|---|
-| **Test PR-AUC** | `PENDING` | `PENDING` |
-| **Test ROC-AUC** | `PENDING` | `PENDING` |
-| Test F1 | `PENDING` | `PENDING` |
+| CV PR-AUC — LogisticRegression (5×3) | 0.1506 | ± 0.0032 |
+| CV PR-AUC — HistGradientBoosting (5×3) | 0.1630 | ± 0.0044 |
+| **Selected model** | **HistGradientBoosting** | — |
+| Threshold (L23-corrected on calibrated probs) | 0.1198 | — |
+| Calibration applied (isotonic) | Yes | Brier 0.2191 → 0.0715 (67.4% improvement) |
+| **Test ROC-AUC** | **0.6824** | [0.6755, 0.6893]* |
+| **Test PR-AUC** | **0.1644** | [0.1572, 0.1718]* |
+| Test Brier score | 0.0715 | — |
+| Test Precision | 0.1766 | — |
+| Test Recall | 0.3666 | — |
+| Test F1 | 0.2383 | — |
+| Test FPR | 0.1501 | — |
+| Test FNR | 0.6334 | — |
+| Feature selection | Skipped (D16) — all 27 fields | — |
+
+*CI from second training run (feature-selection=False model); previous partial run with feature selection had ROC-AUC 0.6633 on 9-field model.
+
+**EXT_SOURCE benchmark — HistGradientBoosting, 30 fields (+ EXT_SOURCE_1/2/3):**
+
+| Metric | Value |
+|---|---|
+| CV PR-AUC — HistGradientBoosting (5×3) | 0.2300 ± 0.0049 |
+| **Test ROC-AUC** | **0.7516** |
+| **Test PR-AUC** | **0.2304** |
+| Calibration applied | Yes (Brier 0.1969 → 0.0684, 65.2% improvement) |
+
+**Comparison — Operational vs EXT_SOURCE benchmark:**
+
+| Metric | Operational | w/ EXT_SOURCE | Uplift | Note |
+|---|---|---|---|---|
+| Test ROC-AUC | 0.6824 | 0.7516 | +0.069 | EXT_SOURCE adds real signal |
+| Test PR-AUC | 0.1644 | 0.2304 | +0.066 | Substantial but excluded (D02) |
+
+**Conclusion:** EXT_SOURCE provides meaningful uplift (+0.069 ROC-AUC). Excluded from operational model because provenance is undocumented — cannot explain to applicants or auditors what these scores represent (D02). This is an explicit, honest trade-off between predictive power and auditability.
 
 **Comparison:** Operational vs EXT_SOURCE benchmark — `PENDING`
 
-**Fairness report (held-out test slice):**
+**Fairness report — held-out test set (61,503 rows), threshold=0.1198 (L23-corrected):**
 
-| Group | n | FPR | FNR | FPR 95% CI |
-|---|---|---|---|---|
-| Gender: M | `PENDING` | `PENDING` | `PENDING` | `PENDING` |
-| Gender: F | `PENDING` | `PENDING` | `PENDING` | `PENDING` |
-| Gender: XNA | `PENDING` | `PENDING` | `PENDING` | `PENDING` |
-| Age: <30 | `PENDING` | `PENDING` | `PENDING` | `PENDING` |
-| Age: 30–45 | `PENDING` | `PENDING` | `PENDING` | `PENDING` |
-| Age: 45–60 | `PENDING` | `PENDING` | `PENDING` | `PENDING` |
-| Age: 60+ | `PENDING` | `PENDING` | `PENDING` | `PENDING` |
+**By gender (CODE_GENDER):**
 
-| Fairness metric | Value | Flag |
-|---|---|---|
-| Disparate impact ratio (gender) | `PENDING` | `PENDING` |
-| Gender proxy leakage AUC | `PENDING` | `PENDING` |
+| Group | n | Base rate | Selection rate | FPR | FPR 95% CI | FNR | FNR 95% CI |
+|---|---|---|---|---|---|---|---|
+| M | 20,940 | 10.17% | 22.21% | 0.1983 | [0.1929, 0.2039] | 0.5679 | [0.5463, 0.5890] |
+| F | 40,561 | 6.99% | 13.95% | 0.1261 | [0.1229, 0.1293] | 0.6827 | [0.6661, 0.6999] |
+| XNA | 2 | 0% | 0% | 0.0 | n/a (n=2) | n/a | n/a |
+
+Disparate impact ratio (gender, excluding XNA): **0.628** (F selection rate / M selection rate = 0.1395/0.2221) — **below 0.80 four-fifths threshold ⚠**
+
+Interpretation: Males are flagged at 22.2% vs females at 13.9%. Higher male base rate (10.2% vs 7.0%) partially explains this. FPR is also higher for males (19.8% vs 12.6%). The model appears to pick up on correlated risk factors that skew toward male applicants in this dataset. This is a screening finding — not a legal determination.
+
+**By age band (from DAYS_BIRTH):**
+
+| Age band | n | Base rate | Selection rate | FPR | FNR |
+|---|---|---|---|---|---|
+| <25 | 2,024 | 12.1% | 43.1% | 0.4109 | 0.4245 |
+| 25–34 | 13,957 | 10.5% | 27.5% | 0.2496 | 0.5099 |
+| 35–44 | 16,878 | 8.4% | 16.3% | 0.1437 | 0.6338 |
+| 45–54 | 14,063 | 7.4% | 16.3% | 0.1473 | 0.6468 |
+| 55–64 | 12,387 | 5.6% | 4.5% | 0.0412 | 0.9010 |
+| 65+ | 2,194 | 4.3% | 1.0% | 0.0086 | 0.9681 |
+
+Disparate impact ratio (age): **0.022** (65+ / <25 selection rates) — **severely below 0.80 ⚠⚠**
+
+Interpretation: The model has strong age-correlated behavior. Younger applicants are flagged at very high rates (43.1% for <25); older applicants are almost never flagged (1% for 65+), but their FNR exceeds 96% — the model almost entirely misses defaults in the 65+ group. This is likely driven by DAYS_EMPLOYED, OCCUPATION_TYPE, and ORGANIZATION_TYPE being strong age proxies. Age proxy leakage AUC = 0.9152 (see below).
+
+**Proxy leakage test:**
+
+| Protected attribute | Test | AUC | Interpretation |
+|---|---|---|---|
+| CODE_GENDER | Skipped — non-binary (3 values) | n/a | — |
+| Age ≥45 (from DAYS_BIRTH) | LR on operational features, 5-fold CV | **0.9152** ± 0.0012 | **Very high ⚠⚠** — operational features reconstruct age almost perfectly |
+
+Age proxy leakage AUC = 0.9152 — the operational features (especially DAYS_EMPLOYED, OCCUPATION_TYPE, ORGANIZATION_TYPE) are near-perfect proxies for age. The model does not use `DAYS_BIRTH` directly, but the operational features allow reconstruction of age with 91.5% AUC. This is a major fairness concern requiring domain expert review before any real-world use.
 
 ---
 

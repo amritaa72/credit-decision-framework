@@ -131,3 +131,22 @@ Decisions marked `[S1]` are from Stage 1 (see also loophole_register.md).
 | Right to explanation (GDPR Recital 71) | SHAP-based applicant text is a step toward this. | Prototype only — not legally validated |
 
 > These are recollections from legal memory. Verify citations before including in any legal filing or compliance document.
+
+---
+
+## D16 — Feature selection deferred from initial training run `[S2]`
+
+**Decision:** Skip drop-one permutation feature selection in the initial training run. Train all 27 operational fields. Feature selection results (from the first run that was killed at 60 min) are recorded in `models/operational/results_operational.json` and show 9/27 fields selected — these are noted but the final model uses all 27 fields in the second run.
+
+**Rationale:** Drop-one CV on 27 fields × 15 folds × 184k training rows exceeded 60 minutes wall-clock without parallelism (sklearn default n_jobs=1). This is prohibitive for an interactive development cycle. The feature selection code is correct and the 9-field result from the partial run is real, but the model trained on the truncated run should not be used as the production artifact.
+
+**Resolution:** Second training run uses `run_feature_selection=False` (all 27 fields). The 9 fields identified by drop-one (DAYS_EMPLOYED, REGION_RATING_CLIENT, OCCUPATION_TYPE, ORGANIZATION_TYPE, FLAG_OWN_CAR, NAME_EDUCATION_TYPE, FLAG_WORK_PHONE, DAYS_ID_PUBLISH, CREDIT_GOODS_RATIO) are recorded as the feature importance ranking. Full parallel feature selection deferred to Stage 3 offline job with `n_jobs=-1`.
+
+**Alternatives considered:**
+- Wait for 2–3 hours: rejected (interactive session blocker)
+- Use sample_n=50k for feature selection only: not supported by current pipeline API
+- Accept 9-field result from partial run: rejected — the model was trained on selected features before the run was killed; we cannot verify the final fit completed
+
+**Files changed:** `scripts/run_training.py` (added `run_feature_selection=False`).  
+**Loophole:** L22 (feature selection on full dataset requires parallelism — currently single-threaded).  
+**Date:** 2026-11-30 | **Status:** Deferred to Stage 3

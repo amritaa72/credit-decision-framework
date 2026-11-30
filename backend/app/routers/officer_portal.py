@@ -1,0 +1,414 @@
+"""Officer portal routes — Stage 3.
+
+Implements the two-step model-reveal workflow:
+  Step A: Officer sees applicant raw data only (GET /officer/applications/{id})
+  Step B: Officer submits independent written assessment (POST .../assess)
+            — assessment is IMMUTABLE once submitted
+  Step C: Officer fetches model output (GET .../model-output)
+            — only allowed AFTER Step B; view is logged in model_output_views
+  Step D: Officer records final outcome (POST .../outcome)
+            — only allowed AFTER Step C; references assessment_id for integrity
+
+Queue covers both PENDING_HUMAN_REVIEW (scored) and
+PENDING_MANUAL_ASSESSMENT (model unavailable / SHAP failure) applications.
+
+Security / audit:
+  - admin is NOT a reviewer (separation of duties — D07).
+  - Every read of applicant data is audited.
+  - assessment_text: immutable once written (INSERT only, no UPDATE path).
+  - model_shown_at is set server-side only; client cannot supply it.
+"""
+import uuid
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+from .. import audit
+from ..db import get_db
+from ..deps import CurrentUser, require_roles
+from ..state_machine import Actor, IllegalTransition, apply_transition
+
+router = APIRouter(prefix="/officer", tags=["officer"])
+officer_only = require_roles("officer")  # admin intentionally excluded: D07
+
+PROTOTYPE_NOTE = (
+    "PROTOTYPE SYSTEM — This is a risk estimate, not a lending decision. "
+    "TARGET indicates historical payment difficulties in training data."
+)
+
+# States that an officer can pick from the queue
+_QUEUE_STATES = ("PENDING_HUMAN_REVIEW", "PENDING_MANUAL_ASSESSMENT")
+
+
+# ── Pydantic bodies ───────────────────────────────────────────────────────────
+
+class AssessBody(BaseModel):
+    assessment_text: str = Field(
+        ...,
+        min_length=10,
+        description=(
+            "Officer's independent written assessment of the application, "
+            "based on raw applicant data ONLY (before model output). "
+            "Minimum 10 characters."
+        ),
+    )
+
+
+class OutcomeBody(BaseModel):
+    decision: str = Field(..., pattern="^(APPROVED|DECLINED|REFERRED)$")
+    rationale: str = Field(
+        ...,
+        min_length=10,
+        description=(
+            "Rationale for the decision. Must be at least 10 characters. "
+            "Mandatory for DECLINED and REFERRED decisions."
+        ),
+    )
+
+
+# ── Helpers ───────────────────────────────────────────────────────────────────
+
+def _uuid(v: str):
+    try:
+        return uuid.UUID(v)
+    except ValueError:
+        raise HTTPException(404, "Application not found")
+
+
+def _get_app(db: Session, aid: uuid.UUID) -> dict:
+    """Fetch application + latest data version; 404 if not found."""
+    r = db.execute(
+        text("""
+            SELECT a.id, a.status, v.version_no, v.data, v.feature_schema_version
+            FROM applications a
+            JOIN application_data_versions v
+              ON v.application_id = a.id AND v.version_no = a.current_version_no
+            WHERE a.id = :i
+        """),
+        {"i": aid},
+    ).first()
+    if not r:
+        raise HTTPException(404, "Application not found")
+    return {"id": str(r[0]), "status": r[1], "data_version": r[2],
+            "data": r[3], "feature_schema_version": r[4]}
+
+
+# ── Queue ─────────────────────────────────────────────────────────────────────
+
+@router.get("/applications")
+def queue(
+    user: CurrentUser = Depends(officer_only),
+    db: Session = Depends(get_db),
+):
+    """Return all applications awaiting human review (both queue states)."""
+    rows = db.execute(
+        text("""
+            SELECT id, status, created_at
+            FROM applications
+            WHERE status = ANY(:states)
+            ORDER BY created_at
+        """),
+        {"states": list(_QUEUE_STATES)},
+    ).all()
+    return [
+        {"id": str(r[0]), "status": r[1], "created_at": r[2].isoformat()}
+        for r in rows
+    ]
+
+
+# ── Step A: view applicant data ───────────────────────────────────────────────
+
+@router.get("/applications/{app_id}")
+def view_application(
+    app_id: str,
+    user: CurrentUser = Depends(officer_only),
+    db: Session = Depends(get_db),
+):
+    """Step A: officer views applicant raw data. Audited. No model output here."""
+    aid = _uuid(app_id)
+    app = _get_app(db, aid)
+
+    # Transition to HUMAN_REVIEW_IN_PROGRESS when officer picks up the case
+    if app["status"] in _QUEUE_STATES:
+        try:
+            apply_transition(db, aid, "HUMAN_REVIEW_IN_PROGRESS", Actor(user.id, "officer"),
+                             payload={"picked_up_by": str(user.id)})
+            db.flush()
+            app["status"] = "HUMAN_REVIEW_IN_PROGRESS"
+        except IllegalTransition:
+            pass  # Already in progress — no-op
+
+    audit.record(db, actor_id=user.id, actor_role="officer",
+                 action="application.viewed", entity_type="application", entity_id=aid,
+                 payload={"data_version": app["data_version"]})
+    db.commit()
+
+    return {**app, "prototype_disclaimer": PROTOTYPE_NOTE}
+
+
+# ── Step B: submit independent assessment ────────────────────────────────────
+
+@router.post("/applications/{app_id}/assess", status_code=201)
+def submit_assessment(
+    app_id: str,
+    body: AssessBody,
+    user: CurrentUser = Depends(officer_only),
+    db: Session = Depends(get_db),
+):
+    """Step B: officer submits independent written assessment BEFORE model output.
+
+    This record is immutable once written (INSERT only). A second call by the
+    same officer returns 409.
+    """
+    aid = _uuid(app_id)
+    app = _get_app(db, aid)
+
+    if app["status"] not in ("HUMAN_REVIEW_IN_PROGRESS", "PENDING_MANUAL_ASSESSMENT"):
+        raise HTTPException(
+            409,
+            f"Assessment can only be submitted when application is in "
+            f"HUMAN_REVIEW_IN_PROGRESS or PENDING_MANUAL_ASSESSMENT (currently '{app['status']}')",
+        )
+
+    # Check for duplicate (same officer + same application)
+    existing = db.execute(
+        text("SELECT id FROM officer_assessments WHERE application_id=:a AND officer_id=:o"),
+        {"a": aid, "o": user.id},
+    ).first()
+    if existing:
+        raise HTTPException(
+            409,
+            "An assessment has already been submitted by this officer for this application. "
+            "Assessments are immutable.",
+        )
+
+    assessment_id = db.execute(
+        text("""
+            INSERT INTO officer_assessments (application_id, officer_id, assessment_text)
+            VALUES (:a, :o, :t)
+            RETURNING id, submitted_at
+        """),
+        {"a": aid, "o": user.id, "t": body.assessment_text},
+    ).first()
+
+    audit.record(db, actor_id=user.id, actor_role="officer",
+                 action="assessment.submitted", entity_type="application", entity_id=aid,
+                 payload={"assessment_id": str(assessment_id[0])})
+    db.commit()
+
+    return {
+        "assessment_id": str(assessment_id[0]),
+        "application_id": app_id,
+        "submitted_at": assessment_id[1].isoformat(),
+        "message": (
+            "Assessment recorded. You may now view the model output "
+            "by calling GET /officer/applications/{id}/model-output."
+        ),
+    }
+
+
+# ── Step C: view model output (only after assessment submitted) ───────────────
+
+@router.get("/applications/{app_id}/model-output")
+def get_model_output(
+    app_id: str,
+    user: CurrentUser = Depends(officer_only),
+    db: Session = Depends(get_db),
+):
+    """Step C: reveal model output to officer.
+
+    Enforces T-S3-02: 403 if no prior assessment has been submitted by this officer.
+    Logs view timestamp in model_output_views (immutable; used by outcome endpoint).
+    """
+    aid = _uuid(app_id)
+    app = _get_app(db, aid)
+
+    # T-S3-02: must have submitted assessment first
+    assessment = db.execute(
+        text("SELECT id FROM officer_assessments WHERE application_id=:a AND officer_id=:o"),
+        {"a": aid, "o": user.id},
+    ).first()
+    if not assessment:
+        raise HTTPException(
+            403,
+            "You must submit your independent assessment before viewing the model output. "
+            "POST to /officer/applications/{id}/assess first.",
+        )
+
+    # Log the view (INSERT ... ON CONFLICT DO NOTHING → idempotent)
+    db.execute(
+        text("""
+            INSERT INTO model_output_views (application_id, officer_id)
+            VALUES (:a, :o)
+            ON CONFLICT (application_id, officer_id) DO NOTHING
+        """),
+        {"a": aid, "o": user.id},
+    )
+
+    # Fetch prediction + explanation
+    pred_row = db.execute(
+        text("""
+            SELECT p.id, p.probability, p.predicted_label, p.ood_flag,
+                   p.threshold_used, p.feature_schema_version,
+                   e.applicant_text, e.explanation_ok, e.shap_values,
+                   e.template_version, p.created_at
+            FROM model_predictions p
+            LEFT JOIN explanations e ON e.prediction_id = p.id
+            WHERE p.application_id = :a
+            ORDER BY p.created_at DESC
+            LIMIT 1
+        """),
+        {"a": aid},
+    ).first()
+
+    audit.record(db, actor_id=user.id, actor_role="officer",
+                 action="model_output.viewed", entity_type="application", entity_id=aid,
+                 payload={"assessment_id": str(assessment[0])})
+    db.commit()
+
+    if not pred_row:
+        # PENDING_MANUAL_ASSESSMENT — no model output exists
+        return {
+            "application_id": app_id,
+            "model_output_available": False,
+            "message": (
+                "No model output is available for this application "
+                "(it was routed to manual assessment). "
+                "Please use your independent assessment to record an outcome."
+            ),
+            "prototype_disclaimer": PROTOTYPE_NOTE,
+        }
+
+    return {
+        "application_id": app_id,
+        "model_output_available": True,
+        "prediction": {
+            "probability": pred_row[1],
+            "predicted_label": pred_row[2],
+            "ood_flag": pred_row[3],
+            "threshold_used": pred_row[4],
+            "feature_schema_version": pred_row[5],
+        },
+        "explanation": {
+            "applicant_text": pred_row[6],
+            "explanation_ok": pred_row[7],
+            "shap_values": pred_row[8],     # raw SHAP given to officer (not applicant)
+            "template_version": pred_row[9],
+        },
+        "model_viewed_at": pred_row[10].isoformat() if pred_row[10] else None,
+        "prototype_disclaimer": PROTOTYPE_NOTE,
+    }
+
+
+# ── Step D: record final outcome ──────────────────────────────────────────────
+
+@router.post("/applications/{app_id}/outcome", status_code=201)
+def record_outcome(
+    app_id: str,
+    body: OutcomeBody,
+    user: CurrentUser = Depends(officer_only),
+    db: Session = Depends(get_db),
+):
+    """Step D: record final lending outcome after model output has been viewed.
+
+    Enforces T-S3-03: 403 if model output has not been viewed (or if manual
+    assessment and no model existed — still must have submitted Step B assessment).
+    """
+    aid = _uuid(app_id)
+    app = _get_app(db, aid)
+
+    if app["status"] != "HUMAN_REVIEW_IN_PROGRESS":
+        raise HTTPException(
+            409,
+            f"Outcome can only be recorded when status is HUMAN_REVIEW_IN_PROGRESS "
+            f"(currently '{app['status']}')",
+        )
+
+    # T-S3-02: assessment must exist
+    assessment = db.execute(
+        text("SELECT id FROM officer_assessments WHERE application_id=:a AND officer_id=:o"),
+        {"a": aid, "o": user.id},
+    ).first()
+    if not assessment:
+        raise HTTPException(
+            403,
+            "You must submit your independent assessment before recording an outcome.",
+        )
+
+    # T-S3-03: model output must have been viewed (unless it was a manual-assessment case)
+    view_row = db.execute(
+        text("SELECT viewed_at FROM model_output_views WHERE application_id=:a AND officer_id=:o"),
+        {"a": aid, "o": user.id},
+    ).first()
+
+    # Check whether a model prediction exists for this application
+    has_prediction = db.execute(
+        text("SELECT 1 FROM model_predictions WHERE application_id=:a LIMIT 1"),
+        {"a": aid},
+    ).first()
+
+    if has_prediction and not view_row:
+        raise HTTPException(
+            403,
+            "You must view the model output before recording an outcome. "
+            "GET /officer/applications/{id}/model-output first.",
+        )
+
+    # Check no duplicate outcome
+    existing_outcome = db.execute(
+        text("SELECT id FROM outcomes WHERE application_id=:a"),
+        {"a": aid},
+    ).first()
+    if existing_outcome:
+        raise HTTPException(409, "An outcome has already been recorded for this application.")
+
+    model_shown_at = view_row[0] if view_row else None
+
+    outcome_id = db.execute(
+        text("""
+            INSERT INTO outcomes
+              (application_id, officer_id, officer_assessment_id,
+               decision, rationale, model_shown_at)
+            VALUES (:a, :o, :asmt, :d, :r, :ms)
+            RETURNING id, recorded_at
+        """),
+        {
+            "a": aid, "o": user.id,
+            "asmt": assessment[0],
+            "d": body.decision, "r": body.rationale,
+            "ms": model_shown_at,
+        },
+    ).first()
+
+    # State machine: HUMAN_REVIEW_IN_PROGRESS → OUTCOME_RECORDED
+    apply_transition(db, aid, "OUTCOME_RECORDED", Actor(user.id, "officer"),
+                     payload={"decision": body.decision, "outcome_id": str(outcome_id[0])})
+
+    # Notify the applicant
+    app_owner = db.execute(
+        text("SELECT applicant_id FROM applications WHERE id=:i"), {"i": aid}
+    ).scalar()
+    if app_owner:
+        import json
+        db.execute(
+            text("""
+                INSERT INTO notifications (user_id, application_id, event_type, payload)
+                VALUES (:u, :a, 'outcome.recorded', CAST(:p AS jsonb))
+            """),
+            {"u": app_owner, "a": aid,
+             "p": json.dumps({"decision": body.decision, "outcome_id": str(outcome_id[0])})},
+        )
+
+    audit.record(db, actor_id=user.id, actor_role="officer",
+                 action="outcome.recorded", entity_type="application", entity_id=aid,
+                 payload={"outcome_id": str(outcome_id[0]), "decision": body.decision,
+                          "assessment_id": str(assessment[0])})
+    db.commit()
+
+    return {
+        "outcome_id": str(outcome_id[0]),
+        "application_id": app_id,
+        "decision": body.decision,
+        "recorded_at": outcome_id[1].isoformat(),
+        "prototype_disclaimer": PROTOTYPE_NOTE,
+    }

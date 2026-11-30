@@ -86,6 +86,17 @@ def app_engine():
     return create_engine(os.environ["DATABASE_URL"])
 
 
+@pytest.fixture
+def db_session(owner_engine):
+    """SQLAlchemy Session connected to the owner role (for direct DB manipulation in tests).
+    Rolls back any uncommitted work after each test so tests stay isolated.
+    """
+    from sqlalchemy.orm import Session
+    with Session(owner_engine) as session:
+        yield session
+        session.rollback()
+
+
 def email():
     return f"{uuid.uuid4().hex[:10]}@example.com"
 

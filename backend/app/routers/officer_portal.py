@@ -404,6 +404,23 @@ def get_model_output(
         "shap_policy": "Route to PENDING_MANUAL_ASSESSMENT if |sum(shap) + base - log_odds| >= 1e-3",
     }
 
+    out_row = db.execute(
+        text("SELECT decision FROM outcomes WHERE application_id=:a"), {"a": aid}
+    ).first()
+    from .policies import get_active_policy
+    from ml.policies.evaluator import evaluate_policies
+    pol_ver, pol_rules = get_active_policy(db)
+    policy_eval = evaluate_policies(
+        app["data"],
+        probability=pred_row[1],
+        threshold_used=pred_row[4],
+        out_of_domain_flag=bool(pred_row[3]),
+        explanation_ok=pred_row[7],
+        outcome_decision=out_row[0] if out_row else None,
+        policy_version=pol_ver,
+        rules=pol_rules,
+    )
+
     return {
         "application_id": app_id,
         "model_output_available": True,
@@ -422,6 +439,7 @@ def get_model_output(
         },
         "code_provenance": pred_row[17] if pred_row[17] else default_code_prov,
         "banking_rules": pred_row[18] if pred_row[18] else default_banking_rules,
+        "policy_evaluation": policy_eval,
         "explanation": {
             "applicant_text": pred_row[6],
             "explanation_ok": pred_row[7],
@@ -590,6 +608,10 @@ def list_challenges(
             ORDER BY (c.status = 'OPEN') DESC, c.created_at DESC
         """)
     ).all()
+    from .policies import get_active_policy
+    from ml.policies.evaluator import evaluate_policies
+    pol_ver, pol_rules = get_active_policy(db)
+
     return [
         {
             "id": str(r[0]),
@@ -615,6 +637,16 @@ def list_challenges(
             "code_provenance": r[20],
             "banking_rules": r[21],
             "existing_outcome": {"decision": r[22], "rationale": r[23]} if r[22] else None,
+            "policy_evaluation": evaluate_policies(
+                r[12],
+                probability=r[10],
+                threshold_used=r[14],
+                out_of_domain_flag=bool(r[15]),
+                explanation_ok=r[16] is not None,
+                outcome_decision=r[22],
+                policy_version=pol_ver,
+                rules=pol_rules,
+            ),
         }
         for r in rows
     ]

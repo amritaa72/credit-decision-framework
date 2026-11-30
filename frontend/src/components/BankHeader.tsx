@@ -75,9 +75,24 @@ export function BankHeader({ unreadCount = 0 }: Props) {
               </>
             )}
             {auth?.role === 'officer' && (
-              <Link to="/officer" className="text-blue-100 hover:text-white font-medium">
-                Review Queue
-              </Link>
+              <>
+                <Link to="/officer" className="text-blue-100 hover:text-white font-medium">
+                  Review Queue
+                </Link>
+                <Link to="/policies" className="text-blue-100 hover:text-white font-medium">
+                  Policy Archive
+                </Link>
+              </>
+            )}
+            {auth?.role === 'admin' && (
+              <>
+                <Link to="/admin" className="text-blue-100 hover:text-white font-medium">
+                  Rollback Governance
+                </Link>
+                <Link to="/policies" className="text-blue-100 hover:text-white font-medium">
+                  Policy Archive
+                </Link>
+              </>
             )}
             <button
               onClick={handleLogout}

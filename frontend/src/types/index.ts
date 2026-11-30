@@ -30,6 +30,42 @@ export interface Application {
   note?: string
 }
 
+export interface PolicyCheckItem {
+  rule_id: string
+  title: string
+  status: 'PASSED' | 'TRIGGERED'
+  actual_value: string
+  policy_limit: string
+  explanation: string
+}
+
+export interface PolicyEvaluation {
+  policy_version: string
+  overall_status: string
+  triggered_count: number
+  triggered_rules: PolicyCheckItem[]
+  checks: PolicyCheckItem[]
+  compliance_disclaimer: string
+}
+
+export interface PeriodicPolicyRecord {
+  policy_version: string
+  effective_at: string
+  retired_at: string | null
+  is_active: boolean
+  linked_model_tag: string | null
+  git_commit: string | null
+  change_reason: string
+  rules: Record<string, unknown>
+  created_at: string
+}
+
+export interface GitCommitEntry {
+  sha: string
+  date: string
+  message: string
+}
+
 export interface Explanation {
   application_id: string
   explanation_available: boolean
@@ -37,6 +73,7 @@ export interface Explanation {
   message?: string
   template_version: string
   created_at?: string
+  policy_evaluation?: PolicyEvaluation | null
   prototype_disclaimer: string
 }
 
@@ -83,6 +120,7 @@ export interface ModelOutput {
   }
   code_provenance?: Record<string, unknown>
   banking_rules?: Record<string, unknown>
+  policy_evaluation?: PolicyEvaluation | null
   explanation?: {
     applicant_text: string
     explanation_ok: boolean
@@ -119,6 +157,7 @@ export interface DecisionChallenge {
   code_provenance?: Record<string, unknown> | null
   banking_rules?: Record<string, unknown> | null
   existing_outcome?: { decision: string; rationale: string } | null
+  policy_evaluation?: PolicyEvaluation | null
 }
 
 export interface ModelReleaseItem {

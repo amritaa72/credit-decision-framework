@@ -8,6 +8,7 @@ import { useParams, Link } from 'react-router-dom'
 import { applicantApi } from '../../api/client'
 import { BankHeader } from '../../components/BankHeader'
 import { ExplanationCard } from '../../components/ExplanationCard'
+import { PolicyEvaluationCard } from '../../components/PolicyEvaluationCard'
 import type { DecisionChallenge, Explanation } from '../../types'
 
 export default function ExplanationPage() {
@@ -66,6 +67,7 @@ export default function ExplanationPage() {
         )}
         {!error && !exp && <p className="text-slate-500 text-sm">Loading explanation…</p>}
         {exp && <ExplanationCard explanation={exp} />}
+        {exp?.policy_evaluation && <PolicyEvaluationCard evaluation={exp.policy_evaluation} />}
 
         {/* Challenge AI Decision Panel */}
         {exp && (

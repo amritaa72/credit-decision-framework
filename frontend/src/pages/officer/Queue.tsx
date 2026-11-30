@@ -10,6 +10,7 @@ import { StatusBadge } from '../../components/StatusBadge'
 import { PrototypeDisclaimer } from '../../components/PrototypeDisclaimer'
 import { QueueCharts } from '../../components/QueueCharts'
 import type { QueueAnalytics } from '../../components/QueueCharts'
+import { PolicyEvaluationCard } from '../../components/PolicyEvaluationCard'
 import type { ApplicationStatus, DecisionChallenge, ModelReleaseItem, RollbackProposal } from '../../types'
 
 interface QueueItem {
@@ -393,6 +394,10 @@ export default function OfficerQueue() {
                       )}
                     </div>
                   </div>
+
+                  {c.policy_evaluation && (
+                    <PolicyEvaluationCard evaluation={c.policy_evaluation} />
+                  )}
 
                   {expandedChallenge[c.id] && (
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-50 border border-slate-200 rounded-lg p-3 text-[11px]">

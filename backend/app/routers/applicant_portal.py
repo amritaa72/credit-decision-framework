@@ -123,12 +123,42 @@ def get_explanation(
             "prototype_disclaimer": PROTOTYPE_NOTE,
         }
 
+    data_row = db.execute(
+        text("""
+            SELECT v.data, p.probability, p.threshold_used, p.out_of_domain_flag, o.decision
+            FROM applications a
+            JOIN application_data_versions v ON v.application_id=a.id AND v.version_no=a.current_version_no
+            LEFT JOIN model_predictions p ON p.application_id=a.id
+            LEFT JOIN outcomes o ON o.application_id=a.id
+            WHERE a.id=:a
+            ORDER BY p.created_at DESC
+            LIMIT 1
+        """),
+        {"a": aid},
+    ).first()
+    policy_eval = None
+    if data_row:
+        from .policies import get_active_policy
+        from ml.policies.evaluator import evaluate_policies
+        pol_ver, pol_rules = get_active_policy(db)
+        policy_eval = evaluate_policies(
+            data_row[0],
+            probability=data_row[1],
+            threshold_used=data_row[2],
+            out_of_domain_flag=bool(data_row[3]),
+            explanation_ok=bool(exp_row[1]),
+            outcome_decision=data_row[4],
+            policy_version=pol_ver,
+            rules=pol_rules,
+        )
+
     return {
         "application_id": app_id,
         "explanation_available": True,
         "explanation_text": exp_row[3],  # hc-explain-v1 prose only
         "template_version": exp_row[4],
         "created_at": exp_row[5].isoformat(),
+        "policy_evaluation": policy_eval,
         "prototype_disclaimer": PROTOTYPE_NOTE,
     }
 

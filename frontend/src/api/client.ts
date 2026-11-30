@@ -128,4 +128,16 @@ export const adminApi = {
 
   decideRollback: (proposalId: string, action: 'APPROVE' | 'REJECT', decisionNotes: string) =>
     apiClient.post(`/admin/rollbacks/${proposalId}/decide`, { action, decision_notes: decisionNotes }),
+
+  publishPolicy: (policyVersion: string, changeReason: string, rules: Record<string, unknown>, linkedModelTag?: string) =>
+    apiClient.post('/admin/policies', {
+      policy_version: policyVersion,
+      change_reason: changeReason,
+      rules,
+      linked_model_tag: linkedModelTag ?? null,
+    }),
+}
+
+export const policyApi = {
+  listPeriodic: () => apiClient.get('/policies'),
 }

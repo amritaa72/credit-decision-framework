@@ -4,6 +4,7 @@
  */
 import { useState } from 'react'
 import type { ModelOutput } from '../types'
+import { PolicyEvaluationCard } from './PolicyEvaluationCard'
 
 const FIELD_LABELS: Record<string, string> = {
   AMT_CREDIT: 'Loan Amount',
@@ -47,6 +48,7 @@ export function OfficerShapChart({ modelOutput, applicantData }: Props) {
   const rel = modelOutput.model_release
   const codeProv = modelOutput.code_provenance
   const rules = modelOutput.banking_rules
+  const policyEval = modelOutput.policy_evaluation
 
   if (!pred) return null
 
@@ -251,6 +253,9 @@ export function OfficerShapChart({ modelOutput, applicantData }: Props) {
           </div>
         </div>
       )}
+
+      {/* Policy Compliance & Triggered Rejection/Flag Rules */}
+      {policyEval && <PolicyEvaluationCard evaluation={policyEval} />}
 
       {/* Code & Banking Rules Provenance */}
       {(codeProv || rules) && (

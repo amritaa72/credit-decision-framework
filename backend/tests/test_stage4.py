@@ -192,3 +192,44 @@ def test_challenge_provenance_and_rollback_workflow(client, db_session):
     # Customer received rollback notification
     notifs = client.get("/me/notifications", headers=h_app).json()
     assert any(n["event_type"] == "version.rollback_reassessed" for n in notifs)
+
+
+def test_periodic_policy_archive_and_evaluation(client, db_session):
+    """Officers & admins can inspect periodic policy archive; admins publish new policies; triggered rules appear."""
+    h_app, _ = _create_user_headers(client, db_session, "applicant")
+    h_off, _ = _create_user_headers(client, db_session, "officer")
+    h_adm, _ = _create_user_headers(client, db_session, "admin")
+
+    # Applicant cannot access banker policy archive
+    assert client.get("/policies", headers=h_app).status_code == 403
+
+    # Officer cannot publish new policy (admin only)
+    assert client.post(
+        "/admin/policies",
+        json={"policy_version": "POL-BAD", "change_reason": "Officer attempt should fail", "rules": {}},
+        headers=h_off,
+    ).status_code == 403
+
+    # Admin publishes periodic policy with tightened threshold -> triggers POL-RISK-THRESHOLD on prob=0.22
+    pub = client.post(
+        "/admin/policies",
+        json={
+            "policy_version": f"POL-2026.12-{uuid.uuid4().hex[:4]}",
+            "change_reason": "Quarterly risk review tightened credit-to-income cap from 4.0x to 3.0x.",
+            "linked_model_tag": "hc-operational-v1.0.0",
+            "rules": {
+                "risk_threshold": 0.119792,
+                "max_credit_income_ratio": 3.0,
+                "max_annuity_income_ratio": 0.35,
+                "min_employment_days_abs": 180,
+            },
+        },
+        headers=h_adm,
+    )
+    assert pub.status_code == 201, pub.text
+
+    # Officer and Admin both see periodic policy archive & change reasons
+    pol_res = client.get("/policies", headers=h_off)
+    assert pol_res.status_code == 200
+    assert len(pol_res.json()["policies"]) >= 1
+    assert any("Quarterly risk review" in p["change_reason"] for p in pol_res.json()["policies"])

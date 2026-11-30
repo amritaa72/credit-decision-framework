@@ -1,0 +1,62 @@
+[
+  {
+    "policy_version": "POL-2026.09-v1",
+    "effective_at": "2026-09-01T00:00:00Z",
+    "retired_at": "2026-10-15T00:00:00Z",
+    "is_active": false,
+    "linked_model_tag": "hc-operational-v0.9.0",
+    "change_reason": "Initial Home Credit operational banking policy baseline: excludes CODE_GENDER, DAYS_BIRTH, and undocumented EXT_SOURCE_1/2/3 scores; sets pre-calibration threshold 0.50 and baseline affordability caps.",
+    "rules": {
+      "schema_version": "operational-v1",
+      "risk_threshold": 0.50,
+      "cost_policy": "Provisional baseline threshold before isotonic calibration adjustment",
+      "max_credit_income_ratio": 5.0,
+      "max_annuity_income_ratio": 0.45,
+      "min_employment_days_abs": 90,
+      "excluded_attributes": ["CODE_GENDER", "DAYS_BIRTH", "EXT_SOURCE_1", "EXT_SOURCE_2", "EXT_SOURCE_3"],
+      "ood_max_outside_ratio": 0.20,
+      "shap_additivity_tolerance": 0.001,
+      "compliance_status": "PROTOTYPE_INTERNAL_ONLY (GDPR Art.22 / EU AI Act Annex III require legal validation)"
+    }
+  },
+  {
+    "policy_version": "POL-2026.10-v2",
+    "effective_at": "2026-10-15T00:00:00Z",
+    "retired_at": "2026-11-30T00:00:00Z",
+    "is_active": false,
+    "linked_model_tag": "hc-operational-v0.9.0",
+    "change_reason": "Tightened affordability guardrails after screening review: lowered max Credit-to-Income from 5.0x to 4.5x and Annuity-to-Income from 45% to 40%; formalised L18 PENDING_MANUAL_ASSESSMENT fallback when model/SHAP unavailable.",
+    "rules": {
+      "schema_version": "operational-v1",
+      "risk_threshold": 0.50,
+      "cost_policy": "Equal FN:FP cost (1.0 : 1.0); L18 manual assessment fallback enabled",
+      "max_credit_income_ratio": 4.5,
+      "max_annuity_income_ratio": 0.40,
+      "min_employment_days_abs": 180,
+      "excluded_attributes": ["CODE_GENDER", "DAYS_BIRTH", "EXT_SOURCE_1", "EXT_SOURCE_2", "EXT_SOURCE_3"],
+      "ood_max_outside_ratio": 0.20,
+      "shap_additivity_tolerance": 0.001,
+      "compliance_status": "PROTOTYPE_INTERNAL_ONLY (GDPR Art.22 / EU AI Act Annex III require legal validation)"
+    }
+  },
+  {
+    "policy_version": "POL-2026.11-v3",
+    "effective_at": "2026-11-30T00:00:00Z",
+    "retired_at": null,
+    "is_active": true,
+    "linked_model_tag": "hc-operational-v1.0.0",
+    "change_reason": "L23 calibration fix & Stage 4 governance update: lowered risk threshold from 0.50 to post-calibration 0.119792 (isotonic calibration compressed max outputs to ~0.50 on 8% default rate); tightened Credit-to-Income cap to 4.0x and Payment-to-Income to 35%; enabled customer challenges and rollback governance.",
+    "rules": {
+      "schema_version": "operational-v1",
+      "risk_threshold": 0.119792,
+      "cost_policy": "Equal FN:FP cost (1.0 : 1.0) evaluated on isotonic-calibrated probabilities (L23)",
+      "max_credit_income_ratio": 4.0,
+      "max_annuity_income_ratio": 0.35,
+      "min_employment_days_abs": 180,
+      "excluded_attributes": ["CODE_GENDER", "DAYS_BIRTH", "EXT_SOURCE_1", "EXT_SOURCE_2", "EXT_SOURCE_3"],
+      "ood_max_outside_ratio": 0.20,
+      "shap_additivity_tolerance": 0.001,
+      "compliance_status": "PROTOTYPE_INTERNAL_ONLY (GDPR Art.22 / EU AI Act Annex III require legal validation)"
+    }
+  }
+]

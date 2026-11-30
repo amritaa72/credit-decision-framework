@@ -27,11 +27,11 @@ type FieldConfig = {
 const FIELDS: FieldConfig[] = [
   { name: 'NAME_CONTRACT_TYPE', label: 'Loan Type', type: 'select',
     options: ['Cash loans', 'Revolving loans'] },
-  { name: 'AMT_CREDIT', label: 'Loan Amount Requested (₹)', type: 'number', min: 1000, step: 100,
+  { name: 'AMT_CREDIT', label: 'Loan Amount Requested (₹)', type: 'number', min: 1000, step: 1,
     hint: 'Total credit amount requested.' },
-  { name: 'AMT_ANNUITY', label: 'Monthly Payment (₹)', type: 'number', min: 100, step: 10 },
-  { name: 'AMT_GOODS_PRICE', label: 'Goods Price (₹)', type: 'number', min: 0, step: 100 },
-  { name: 'AMT_INCOME_TOTAL', label: 'Annual Income (₹)', type: 'number', min: 1, step: 1000 },
+  { name: 'AMT_ANNUITY', label: 'Monthly Payment (₹)', type: 'number', min: 100, step: 1 },
+  { name: 'AMT_GOODS_PRICE', label: 'Goods Price (₹)', type: 'number', min: 0, step: 1 },
+  { name: 'AMT_INCOME_TOTAL', label: 'Annual Income (₹)', type: 'number', min: 1, step: 1 },
   { name: 'CNT_CHILDREN', label: 'Number of Children', type: 'number', min: 0, max: 20, step: 1 },
   { name: 'CNT_FAM_MEMBERS', label: 'Family Members', type: 'number', min: 1, max: 20, step: 1 },
   { name: 'FLAG_OWN_CAR', label: 'Own a Car?', type: 'select', options: ['Y', 'N'] },
@@ -66,10 +66,10 @@ const FIELDS: FieldConfig[] = [
   { name: 'FLAG_WORK_PHONE', label: 'Work Phone Provided?', type: 'select', options: ['1', '0'] },
   { name: 'FLAG_PHONE', label: 'Home Phone Provided?', type: 'select', options: ['1', '0'] },
   { name: 'FLAG_EMAIL', label: 'Email Provided?', type: 'select', options: ['1', '0'] },
-  { name: 'DAYS_EMPLOYED', label: 'Days Employed (negative = past, positive = future)',
-    type: 'number', hint: 'Negative: days since employment ended. 365243 = never employed.', step: 1 },
+  { name: 'DAYS_EMPLOYED', label: 'Days Employed (negative = past, 0 = never employed)',
+    type: 'number', max: 0, hint: 'Enter a negative number, e.g. -1825 ≈ 5 years. Enter 0 if never employed/pensioner.', step: 1 },
   { name: 'DAYS_ID_PUBLISH', label: 'Days Since ID Document Issued (negative)',
-    type: 'number', hint: 'Negative number of days since ID was issued.', step: 1 },
+    type: 'number', max: 0, hint: 'Negative number of days since ID was issued, e.g. -1500.', step: 1 },
   { name: 'REG_CITY_NOT_WORK_CITY', label: 'Registration city ≠ work city?', type: 'select', options: ['1', '0'] },
   { name: 'LIVE_CITY_NOT_WORK_CITY', label: 'Living city ≠ work city?', type: 'select', options: ['1', '0'] },
   { name: 'OWN_CAR_AGE', label: 'Car Age (years, 0 if no car)', type: 'number', min: 0, max: 100, step: 0.5 },
@@ -105,24 +105,37 @@ export default function Apply() {
     setErrors((e) => ({ ...e, [name]: '' }))
   }
 
+  // Fields the backend schema expects as integers (Literal[0,1] or Literal[1,2,3])
+  const INT_FIELDS = new Set([
+    'FLAG_WORK_PHONE', 'FLAG_PHONE', 'FLAG_EMAIL',
+    'REG_CITY_NOT_WORK_CITY', 'LIVE_CITY_NOT_WORK_CITY',
+    'REGION_RATING_CLIENT',
+  ])
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     if (!validate()) return
     setLoading(true)
     setSubmitError(null)
-    // Convert numeric fields
+    // Convert numeric fields; select fields that are really integers must also be cast
     const payload: Record<string, unknown> = {}
     for (const f of FIELDS) {
       const v = values[f.name]
-      payload[f.name] = f.type === 'number' ? parseFloat(v) : v
+      if (f.type === 'number' || INT_FIELDS.has(f.name)) {
+        payload[f.name] = parseFloat(v)
+      } else {
+        payload[f.name] = v
+      }
     }
     try {
       const r = await applicantApi.createApplication(payload, `apply-${uid}-${Date.now()}`)
       navigate(`/applications/${r.data.id}`)
     } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
-        'Submission failed. Please check your answers and try again.'
+      const raw = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
+      const msg = Array.isArray(raw)
+        ? raw.map((e: { msg?: string; loc?: string[] }) =>
+            `${e.loc?.slice(1).join('.') ?? '?'}: ${e.msg ?? 'invalid'}`).join(' | ')
+        : (typeof raw === 'string' ? raw : 'Submission failed. Please check your answers and try again.')
       setSubmitError(msg)
     } finally {
       setLoading(false)

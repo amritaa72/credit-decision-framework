@@ -159,6 +159,11 @@ def load_approved_model(db: Session) -> tuple[Any, dict]:
 
     # ── Checksum verification (before ANY file read) ──────────────────────────
     path = Path(artefact_path)
+    if not path.is_absolute() and not path.exists():
+        # Resolve relative to repo root when invoked from backend/ cwd
+        repo_path = Path(__file__).resolve().parents[2] / path
+        if repo_path.exists():
+            path = repo_path
     if not path.exists():
         raise ModelUnavailableError(
             f"Artefact file not found: {artefact_path}. "

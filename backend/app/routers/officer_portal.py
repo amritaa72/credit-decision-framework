@@ -97,10 +97,12 @@ def _get_app(db: Session, aid: uuid.UUID) -> dict:
 
 @router.get("/applications")
 def queue(
+    status: str | None = None,
     user: CurrentUser = Depends(officer_only),
     db: Session = Depends(get_db),
 ):
-    """Return all applications awaiting human review (both queue states)."""
+    """Return applications awaiting human review (plus SUBMITTED when unfiltered)."""
+    states = [status] if status else [*_QUEUE_STATES, "SUBMITTED"]
     rows = db.execute(
         text("""
             SELECT id, status, created_at
@@ -108,7 +110,7 @@ def queue(
             WHERE status = ANY(:states)
             ORDER BY created_at
         """),
-        {"states": list(_QUEUE_STATES)},
+        {"states": states},
     ).all()
     return [
         {"id": str(r[0]), "status": r[1], "created_at": r[2].isoformat()}

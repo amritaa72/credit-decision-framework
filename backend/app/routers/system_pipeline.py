@@ -53,36 +53,8 @@ def _notify(db: Session, user_id, app_id, event_type: str, payload: dict):
         log.warning("notification insert failed for app %s: %s", app_id, type(exc).__name__)
 
 
-def _load_operational_pipeline():
-    """Load the approved operational model pipeline (joblib).
-
-    Returns (pipeline, model_release_row) or raises RuntimeError if unavailable.
-    The model directory is resolved from HC_MODEL_DIR env var or the repo default.
-    """
-    import os, joblib
-    model_dir = Path(os.environ.get("HC_MODEL_DIR", "models/operational"))
-    pipeline_path = model_dir / "pipeline_operational.joblib"
-    if not pipeline_path.exists():
-        raise RuntimeError(f"Model artefact not found at {pipeline_path}")
-    pipeline = joblib.load(pipeline_path)
-    return pipeline
-
-
-@router.post("/validate")
-def validate_and_score(
-    app_id: str,
-    user: CurrentUser = Depends(system_only),
-    db: Session = Depends(get_db),
-):
-    """Trigger the full scoring pipeline for one application.
-
-    Returns the resulting status after the pipeline completes.
-    """
-    try:
-        aid = uuid.UUID(app_id)
-    except ValueError:
-        raise HTTPException(400, "Invalid application_id UUID")
-
+def run_pipeline_for_application(db: Session, aid: uuid.UUID) -> dict:
+    """Execute SUBMITTED → VALIDATING → RISK_ASSESSED/PENDING_MANUAL_ASSESSMENT for one app."""
     # Fetch application + applicant_id + latest data version
     row = db.execute(
         text("""
@@ -117,37 +89,28 @@ def validate_and_score(
     shap_ok = False
 
     try:
-        # Dynamically import to avoid hard dependency at module load time
-        sys.path.insert(0, str(Path(__file__).parents[4]))  # repo root
+        # Dynamically import from repo root so module load stays decoupled
+        repo_root = str(Path(__file__).resolve().parents[3])
+        if repo_root not in sys.path:
+            sys.path.insert(0, repo_root)
         from ml.predict.service import predict
+        from ml.registry.registry import load_approved_model
         from ml.explain.shap_explainer import explain_prediction
+        from ml.training.pipeline import NUMERIC_COLS, CATEGORICAL_COLS
 
-        pipeline = _load_operational_pipeline()
-        result = predict(features=data, pipeline=pipeline)
-
-        # Persist prediction
-        model_release_id = result.get("model_release_id")
-        threshold_used = result.get("threshold")
-        prob = result["probability"]
-        label = result["predicted_label"]
-        ood = result.get("ood_flag", False)
-
-        prediction_id = db.execute(
-            text("""
-                INSERT INTO model_predictions
-                  (application_id, data_version_id, model_release_id,
-                   probability, predicted_label, ood_flag, threshold_used,
-                   feature_schema_version)
-                VALUES (:a, :dv, :mr, :prob, :label, :ood, :thr, :fsv)
-                RETURNING id
-            """),
-            {
-                "a": aid, "dv": data_version_id, "mr": model_release_id,
-                "prob": prob, "label": label, "ood": ood,
-                "thr": threshold_used, "fsv": feat_schema_ver,
-            },
-        ).scalar()
+        pipeline, metadata = load_approved_model(db)
+        result = predict(
+            db,
+            data,
+            application_id=str(aid),
+            data_version_id=str(data_version_id),
+        )
         db.flush()
+
+        prediction_id = result["prediction_id"]
+        model_release_id = result.get("model_release_id")
+        prob = result["probability"]
+        ood = result.get("out_of_domain_flag", False)
 
         if ood:
             log.warning("app %s scored as OOD → PENDING_MANUAL_ASSESSMENT", aid)
@@ -155,7 +118,6 @@ def validate_and_score(
         else:
             # ── SHAP explanation ──────────────────────────────────────────────
             try:
-                from ml.features.derived import NUMERIC_COLS, CATEGORICAL_COLS
                 exp_result = explain_prediction(
                     db,
                     prediction_id=str(prediction_id),
@@ -163,7 +125,7 @@ def validate_and_score(
                     data_version_id=str(data_version_id),
                     model_release_id=str(model_release_id) if model_release_id else "",
                     pipeline=pipeline,
-                    shap_background_path=None,
+                    shap_background_path=metadata.get("shap_background_path"),
                     features=data,
                     probability=prob,
                     numeric_cols=NUMERIC_COLS,
@@ -209,7 +171,24 @@ def validate_and_score(
     db.commit()
 
     return {
-        "application_id": app_id,
+        "application_id": str(aid),
         "final_status": final_status,
         "prediction_id": str(prediction_id) if prediction_id else None,
     }
+
+
+@router.post("/validate")
+def validate_and_score(
+    app_id: str,
+    user: CurrentUser = Depends(system_only),
+    db: Session = Depends(get_db),
+):
+    """Trigger the full scoring pipeline for one application.
+
+    Returns the resulting status after the pipeline completes.
+    """
+    try:
+        aid = uuid.UUID(app_id)
+    except ValueError:
+        raise HTTPException(400, "Invalid application_id UUID")
+    return run_pipeline_for_application(db, aid)

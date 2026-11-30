@@ -123,9 +123,13 @@ def predict(
     # ── Predict ──────────────────────────────────────────────────────────────
     probability = float(pipeline.predict_proba(X)[:, 1][0])
 
-    # Retrieve threshold from model metrics
+    # Retrieve threshold from model metrics (prefer L23-corrected post-calibration threshold)
     metrics = metadata.get("metrics", {})
-    threshold = float(metrics.get("test_metrics", {}).get("threshold", 0.5))
+    threshold = float(
+        metrics.get("threshold_l23_corrected")
+        or metrics.get("test_metrics_l23", {}).get("threshold")
+        or metrics.get("test_metrics", {}).get("threshold", 0.5)
+    )
     predicted_class = int(probability >= threshold)
 
     # ── Write immutable prediction row ────────────────────────────────────────

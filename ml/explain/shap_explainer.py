@@ -192,19 +192,30 @@ def explain_prediction(
         import shap
 
         # Get the fitted preprocessor and model from the pipeline
-        # (CalibratedClassifierCV wraps the pipeline differently)
+        # (CalibratedClassifierCV wraps the fitted base pipeline)
         if hasattr(pipeline, "named_steps"):
+            inner_pipe = pipeline
             prep = pipeline.named_steps["prep"]
             model = pipeline.named_steps["model"]
+        elif hasattr(pipeline, "calibrated_classifiers_") and pipeline.calibrated_classifiers_:
+            inner_pipe = pipeline.calibrated_classifiers_[0].estimator
+            prep = inner_pipe.named_steps["prep"]
+            model = inner_pipe.named_steps["model"]
         else:
-            # CalibratedClassifierCV
-            prep = pipeline.estimator.named_steps["prep"]
-            model = pipeline.estimator.named_steps["model"]
+            inner_pipe = pipeline.estimator
+            prep = inner_pipe.named_steps["prep"]
+            model = inner_pipe.named_steps["model"]
 
         # Build input and transform
         from ml.predict.service import _build_input_df
         X_input = _build_input_df(features)
         X_transformed = prep.transform(X_input)
+
+        # Uncalibrated probability from inner estimator (SHAP explains base model log-odds)
+        try:
+            expected_prob = float(inner_pipe.predict_proba(X_input)[:, 1][0])
+        except Exception:
+            expected_prob = probability
 
         # Get encoded feature names
         try:
@@ -216,28 +227,31 @@ def explain_prediction(
             cat_names = cat_enc.get_feature_names_out(categorical_cols).tolist()
             encoded_names = numeric_cols + cat_names
 
-        # Load background sample
-        if shap_background_path and Path(shap_background_path).exists():
-            bg = np.load(shap_background_path)
-        else:
-            # No background — use the input as the background (not ideal but safe)
-            bg = X_transformed
+        # Load background sample (resolve relative to repo root if needed)
+        bg = X_transformed
+        if shap_background_path:
+            bg_path = Path(shap_background_path)
+            if not bg_path.is_absolute() and not bg_path.exists():
+                bg_path = Path(__file__).resolve().parents[2] / bg_path
+            if bg_path.exists():
+                bg = np.load(bg_path)
 
         # Choose explainer type
         model_class = type(model).__name__
         if "LogisticRegression" in model_class:
             explainer = shap.LinearExplainer(model, bg, feature_perturbation="interventional")
         else:
-            # Tree-based
-            explainer = shap.TreeExplainer(model, bg)
+            # Tree-based (tree_path_dependent preserves exact HGBT additivity)
+            explainer = shap.TreeExplainer(model)
 
         shap_result = explainer(X_transformed)
         sv = shap_result.values[0]  # shape: (n_features,)
         base_val = float(shap_result.base_values[0])
 
-        # Additivity check: sum(shap) + base ≈ log_odds(probability)
+        # Additivity check: sum(shap) + base ≈ log_odds(uncalibrated_prediction)
         import scipy.special
-        log_odds_pred = float(scipy.special.logit(probability))
+        clipped_prob = float(np.clip(expected_prob, 1e-12, 1.0 - 1e-12))
+        log_odds_pred = float(scipy.special.logit(clipped_prob))
         sum_shap_base = float(np.sum(sv)) + base_val
         additivity_err = abs(sum_shap_base - log_odds_pred)
 

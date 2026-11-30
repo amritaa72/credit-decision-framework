@@ -98,8 +98,28 @@ export default function ApplicantDashboard() {
                   {String(app.data?.NAME_CONTRACT_TYPE ?? 'Credit Application')} · Loan ₹
                   {Number(app.data?.AMT_CREDIT ?? 0).toLocaleString()}
                 </p>
-                <div className="flex items-center gap-3 pt-1">
+                <div className="flex flex-wrap items-center gap-2 pt-1">
                   <StatusBadge status={app.status} />
+                  {app.model_assessment && (
+                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                      app.model_assessment.predicted_class === 1
+                        ? 'bg-rose-50 text-[#ED1C24] border border-rose-200'
+                        : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    }`}>
+                      AI Risk: {(app.model_assessment.probability * 100).toFixed(1)}%
+                    </span>
+                  )}
+                  {app.outcome && (
+                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                      app.outcome.decision === 'APPROVED'
+                        ? 'bg-emerald-600 text-white'
+                        : app.outcome.decision === 'DECLINED'
+                          ? 'bg-[#ED1C24] text-white'
+                          : 'bg-amber-600 text-white'
+                    }`}>
+                      Decision: {app.outcome.decision}
+                    </span>
+                  )}
                   <span className="text-xs text-slate-400">
                     Created {new Date(app.created_at).toLocaleString()}
                   </span>

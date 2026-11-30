@@ -24,10 +24,47 @@ _JOIN = """FROM applications a JOIN application_data_versions v
            ON v.application_id=a.id AND v.version_no=a.current_version_no"""
 
 
-def _out(r):
-    return {"id": str(r[0]), "status": r[1], "data_version": r[2], "created_at": r[3].isoformat(),
-            "data": r[4], "feature_schema_version": r[5],
-            "note": "Prototype: a model risk estimate, not a lending decision."}
+def _out(r, db: Session | None = None):
+    out = {
+        "id": str(r[0]), "status": r[1], "data_version": r[2], "created_at": r[3].isoformat(),
+        "data": r[4], "feature_schema_version": r[5],
+        "note": "Prototype: a model risk estimate, not a lending decision.",
+    }
+    if db is not None:
+        pred = db.execute(
+            text("""
+                SELECT probability, predicted_class, threshold_used, out_of_domain_flag, created_at
+                FROM model_predictions
+                WHERE application_id = :a
+                ORDER BY created_at DESC
+                LIMIT 1
+            """),
+            {"a": r[0]},
+        ).first()
+        if pred:
+            out["model_assessment"] = {
+                "probability": pred[0],
+                "predicted_class": pred[1],
+                "threshold_used": pred[2],
+                "out_of_domain_flag": pred[3],
+                "assessed_at": pred[4].isoformat(),
+            }
+        outcome = db.execute(
+            text("""
+                SELECT decision, rationale, recorded_at
+                FROM outcomes
+                WHERE application_id = :a
+                LIMIT 1
+            """),
+            {"a": r[0]},
+        ).first()
+        if outcome:
+            out["outcome"] = {
+                "decision": outcome[0],
+                "rationale": outcome[1],
+                "recorded_at": outcome[2].isoformat(),
+            }
+    return out
 
 
 def _own(db, app_id, user):
@@ -72,12 +109,12 @@ def create(data: ApplicationData, idempotency_key: str | None = Header(default=N
 def list_own(user: CurrentUser = Depends(applicant_only), db: Session = Depends(get_db)):
     rows = db.execute(text(f"SELECT {_COLS} {_JOIN} WHERE a.applicant_id=:u ORDER BY a.created_at DESC"),
                       {"u": user.id}).all()
-    return [_out(r) for r in rows]
+    return [_out(r, db) for r in rows]
 
 
 @router.get("/{app_id}")
 def get_own(app_id: str, user: CurrentUser = Depends(applicant_only), db: Session = Depends(get_db)):
-    return _out(_own(db, _uuid(app_id), user))
+    return _out(_own(db, _uuid(app_id), user), db)
 
 
 @router.get("/{app_id}/versions")

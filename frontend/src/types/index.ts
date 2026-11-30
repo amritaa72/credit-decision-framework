@@ -28,6 +28,18 @@ export interface Application {
   data: Record<string, unknown>
   feature_schema_version: string
   note?: string
+  model_assessment?: {
+    probability: number
+    predicted_class: number
+    threshold_used: number
+    out_of_domain_flag: boolean
+    assessed_at: string
+  } | null
+  outcome?: {
+    decision: 'APPROVED' | 'DECLINED' | 'REFERRED'
+    rationale: string
+    recorded_at: string
+  } | null
 }
 
 export interface PolicyCheckItem {

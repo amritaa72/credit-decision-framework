@@ -7,14 +7,16 @@ system, not a certified GDPR-compliant product, not a legally approved lending e
 
 | Stage | State |
 |---|---|
-| 0 Review & register | Done: `docs/loophole_register.md` (L01–L21) |
+| 0 Review & register | Done: `docs/loophole_register.md` (L01–L23) |
 | 1 Backend foundation | **Implemented and tested** (39 tests — 36 original + 3 Stage 2 schema/state tests) |
-| 2 ML integration | **Implemented** — model pipeline, registry, prediction service, SHAP, fairness report. Tests written (S2-01–S2-12). Training run and DB integration tests require Docker + PostgreSQL 16 running locally. |
+| 2 ML integration | **Implemented and trained** — model pipeline, registry, prediction service, SHAP, fairness report. 51 tests written (S2-01–S2-12). Training completed 2026-11-30. DB integration tests require Docker + PostgreSQL 16. |
 | 3–7 Portals, governance, monitoring, rights workflows | Not started. No frontend exists. |
 
-> **Prototype disclaimer:** The earlier-reported metrics (76% accuracy, 41.67% recall) came from an
-> unversioned notebook and are **unverified**. Real metrics will be recorded in `docs/stage2_report.md`
-> after the first training run with Docker running.
+> **Real model metrics (Stage 2 training run, 2026-11-30):**
+> - Operational model (27 fields, no EXT_SOURCE): **ROC-AUC 0.6824 · PR-AUC 0.1644** · Recall 36.7% · FPR 15.0%
+> - EXT_SOURCE benchmark (30 fields): ROC-AUC 0.7516 · PR-AUC 0.2304 (excluded — undocumented provenance, D02)
+> - Fairness: gender DI ratio 0.628 ⚠ · age proxy leakage AUC 0.9152 ⚠
+> - Full report: [`docs/stage2_report.md`](docs/stage2_report.md)
 
 ---
 
@@ -52,8 +54,8 @@ Creates `model_releases`, `model_predictions`, `explanations` tables. Extends `a
 CHECK to include `PENDING_MANUAL_ASSESSMENT`.
 
 ### Design decisions register
-`docs/design_decisions.md`: D01–D15 covering schema scope, proxy risk, exclusions, threshold policy,
-fairness constraints, FastAPI version pin.
+`docs/design_decisions.md`: D01–D16 covering schema scope, proxy risk, exclusions, threshold policy,
+fairness constraints, FastAPI version pin, feature selection deferral.
 
 ---
 
@@ -104,7 +106,7 @@ python -m pytest tests/test_stage1.py -v   # 39 tests
 python -m pytest tests/test_stage2.py -v   # 12 tests
 ```
 
-### Train the model (once Docker is running)
+### Train the model
 
 ```powershell
 # From repo root

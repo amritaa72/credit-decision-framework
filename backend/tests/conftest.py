@@ -5,7 +5,8 @@ from sqlalchemy import create_engine, text
 for v in ("DATABASE_URL", "OWNER_DATABASE_URL", "AUDIT_HMAC_KEY"):
     assert os.environ.get(v), f"{v} must be set (see .env.example); tests run against real PostgreSQL"
 assert os.environ["DATABASE_URL"].rstrip("/").endswith("_test"), "refusing to run tests on a non-test database"
-sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))            # backend/
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(__file__))))  # repo root (for ml/)
 
 from fastapi.testclient import TestClient  # noqa: E402
 from app.main import app  # noqa: E402
@@ -51,7 +52,9 @@ def alembic(*args):
 def fresh_db():
     owner = create_engine(os.environ["OWNER_DATABASE_URL"])
     with owner.begin() as c:
-        c.execute(text("DROP TABLE IF EXISTS explanations, model_predictions, model_releases, "
+        c.execute(text("DROP TABLE IF EXISTS "
+                       "model_output_views, outcomes, officer_assessments, notifications, "
+                       "explanations, model_predictions, model_releases, "
                        "audit_events, application_data_versions, applications, sessions, users, "
                        "alembic_version CASCADE"))
         c.execute(text("DROP FUNCTION IF EXISTS audit_events_immutable()"))

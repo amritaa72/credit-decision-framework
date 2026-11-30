@@ -127,8 +127,8 @@ class TestS3AccessControl:
 
     def test_t_s3_01_applicant_cannot_see_other_explanation(self, client, db_session):
         """T-S3-01: Applicant A cannot see applicant B's explanation (404 not 403)."""
-        hA = _reg_login(client, f"a1-{uuid.uuid4().hex[:6]}@test.com", "pw_A_12345")
-        hB = _reg_login(client, f"b1-{uuid.uuid4().hex[:6]}@test.com", "pw_B_12345")
+        hA = _reg_login(client, f"a1-{uuid.uuid4().hex[:6]}@test.com", "pw_A_12345!!")
+        hB = _reg_login(client, f"b1-{uuid.uuid4().hex[:6]}@test.com", "pw_B_12345!!")
 
         app_id = _create_app(client, hB)
         _submit_app(client, app_id, hB)
@@ -143,7 +143,7 @@ class TestS3AccessControl:
 
     def test_t_s3_04_applicant_cannot_access_officer_queue(self, client, db_session):
         """T-S3-04: Applicant cannot access the officer queue (403)."""
-        hA = _reg_login(client, f"a4-{uuid.uuid4().hex[:6]}@test.com", "pw_A_12345")
+        hA = _reg_login(client, f"a4-{uuid.uuid4().hex[:6]}@test.com", "pw_A_12345!!")
         r = client.get("/officer/applications", headers=hA)
         assert r.status_code == 403, f"Expected 403, got {r.status_code}"
 
@@ -152,8 +152,8 @@ class TestS3OfficerTwoStepReveal:
 
     def _setup_officer_scenario(self, client, db_session):
         """Create applicant, application, officer; set status to HUMAN_REVIEW_IN_PROGRESS."""
-        h_app = _reg_login(client, f"app-{uuid.uuid4().hex[:6]}@test.com", "pw_A_12345")
-        h_off = _reg_login(client, f"off-{uuid.uuid4().hex[:6]}@test.com", "pw_O_12345",
+        h_app = _reg_login(client, f"app-{uuid.uuid4().hex[:6]}@test.com", "pw_A_12345!!")
+        h_off = _reg_login(client, f"off-{uuid.uuid4().hex[:6]}@test.com", "pw_O_12345!!",
                            role="officer", db_session=db_session)
 
         app_id = _create_app(client, h_app)
@@ -314,7 +314,7 @@ class TestS3ExplanationEndpoint:
 
     def test_t_s3_06_explanation_returns_hc_explain_v1_structure(self, client, db_session):
         """T-S3-06: Explanation endpoint returns hc-explain-v1 structure."""
-        h_app = _reg_login(client, f"e6-{uuid.uuid4().hex[:6]}@test.com", "pw_A_12345")
+        h_app = _reg_login(client, f"e6-{uuid.uuid4().hex[:6]}@test.com", "pw_A_12345!!")
         app_id = _create_app(client, h_app)
         _submit_app(client, app_id, h_app)
         _force_status(db_session, app_id, "RISK_ASSESSED")
@@ -337,7 +337,7 @@ class TestS3ExplanationEndpoint:
 
     def test_t_s3_06b_explanation_not_available_before_risk_assessed(self, client, db_session):
         """T-S3-06b: Explanation returns 404 when status is SUBMITTED."""
-        h_app = _reg_login(client, f"e6b-{uuid.uuid4().hex[:6]}@test.com", "pw_A_12345")
+        h_app = _reg_login(client, f"e6b-{uuid.uuid4().hex[:6]}@test.com", "pw_A_12345!!")
         app_id = _create_app(client, h_app)
         _submit_app(client, app_id, h_app)
         # Status is SUBMITTED — explanation must not be available yet

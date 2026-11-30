@@ -251,10 +251,10 @@ class TestExplanationFailure:
         mock_db.execute.return_value = None
 
         # Mock pipeline that raises during SHAP explain.
-        # Use spec=[] so hasattr(pipeline, "named_steps") is False → goes to the
-        # CalibratedClassifierCV branch, which then raises when accessing .estimator.
-        mock_pipeline = MagicMock(spec=[])  # no attributes → hasattr always False
-        mock_pipeline.estimator.named_steps.__getitem__ = MagicMock(
+        # hasattr(pipeline, "named_steps") is True on a plain MagicMock, so the
+        # explainer tries pipeline.named_steps["prep"] — make that raise.
+        mock_pipeline = MagicMock()
+        mock_pipeline.named_steps.__getitem__ = MagicMock(
             side_effect=RuntimeError("SHAP boom")
         )
 

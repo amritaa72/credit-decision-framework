@@ -76,9 +76,13 @@ export interface ModelOutput {
     feature_schema_version: string
   }
   model_release?: {
+    id?: string | null
     version_tag: string | null
     model_type: string | null
+    code_commit?: string | null
   }
+  code_provenance?: Record<string, unknown>
+  banking_rules?: Record<string, unknown>
   explanation?: {
     applicant_text: string
     explanation_ok: boolean
@@ -89,6 +93,46 @@ export interface ModelOutput {
   }
   message?: string
   prototype_disclaimer: string
+}
+
+export interface DecisionChallenge {
+  id: string
+  application_id?: string
+  challenge_reason: string
+  status: string
+  reviewer_notes: string | null
+  created_at: string
+  resolved_at: string | null
+  model_version: string | null
+  data_version?: number
+  app_status?: string
+  applicant_ref?: string
+  probability?: number | null
+}
+
+export interface ModelReleaseItem {
+  id: string
+  version_tag: string
+  approval_status: string
+  model_type: string
+  code_commit: string | null
+  feature_schema_version: string
+  created_at: string
+}
+
+export interface RollbackProposal {
+  id: string
+  status: string
+  discrepancy_summary: string
+  decision_notes: string | null
+  affected_customers_count: number
+  reassessed_count: number
+  created_at: string
+  decided_at: string | null
+  flagged_version: string
+  target_version: string
+  flagged_release_id?: string
+  target_release_id?: string
 }
 
 export interface Outcome {

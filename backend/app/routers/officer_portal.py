@@ -326,7 +326,7 @@ def get_model_output(
         {"a": aid, "o": user.id},
     )
 
-    # Fetch prediction + explanation + model release metadata
+    # Fetch prediction + explanation + model release metadata (including code & banking rules)
     pred_row = db.execute(
         text("""
             SELECT p.id, p.probability, p.predicted_class, p.out_of_domain_flag,
@@ -334,7 +334,8 @@ def get_model_output(
                    e.applicant_text, e.explanation_ok, e.shap_values,
                    e.template_version, p.created_at,
                    e.base_value, e.additivity_error,
-                   mr.version_tag, mr.model_type
+                   mr.id, mr.version_tag, mr.model_type, mr.code_commit,
+                   mr.code_provenance, mr.banking_rules
             FROM model_predictions p
             LEFT JOIN explanations e ON e.prediction_id = p.id
             LEFT JOIN model_releases mr ON mr.id = p.model_release_id
@@ -363,6 +364,23 @@ def get_model_output(
             "prototype_disclaimer": PROTOTYPE_NOTE,
         }
 
+    default_code_prov = {
+        "entry_point": "backend/app/routers/system_pipeline.py:run_pipeline_for_application",
+        "scoring_module": "ml/predict/service.py:predict",
+        "feature_module": "ml/features/derived.py:compute_derived",
+        "explainer_module": "ml/explain/shap_explainer.py:explain_prediction",
+        "decision_rule": "predicted_class = int(probability >= threshold_used)",
+    }
+    default_banking_rules = {
+        "rules_version": "br-operational-v1",
+        "decision_threshold": pred_row[4],
+        "cost_policy": "Equal FN:FP cost (1.0 : 1.0) on calibrated validation probabilities (L23)",
+        "schema_version": pred_row[5],
+        "excluded_attributes": ["CODE_GENDER", "DAYS_BIRTH", "EXT_SOURCE_1", "EXT_SOURCE_2", "EXT_SOURCE_3"],
+        "ood_policy": "Route to PENDING_MANUAL_ASSESSMENT if >20% numeric fields outside training IQR×3",
+        "shap_policy": "Route to PENDING_MANUAL_ASSESSMENT if |sum(shap) + base - log_odds| >= 1e-3",
+    }
+
     return {
         "application_id": app_id,
         "model_output_available": True,
@@ -374,9 +392,13 @@ def get_model_output(
             "feature_schema_version": pred_row[5],
         },
         "model_release": {
-            "version_tag": pred_row[13],
-            "model_type": pred_row[14],
+            "id": str(pred_row[13]) if pred_row[13] else None,
+            "version_tag": pred_row[14],
+            "model_type": pred_row[15],
+            "code_commit": pred_row[16],
         },
+        "code_provenance": pred_row[17] if pred_row[17] else default_code_prov,
+        "banking_rules": pred_row[18] if pred_row[18] else default_banking_rules,
         "explanation": {
             "applicant_text": pred_row[6],
             "explanation_ok": pred_row[7],
@@ -502,3 +524,207 @@ def record_outcome(
         "recorded_at": outcome_id[1].isoformat(),
         "prototype_disclaimer": PROTOTYPE_NOTE,
     }
+
+
+# ── Stage 4: Challenges, Model Releases & Rollback Proposals ──────────────────
+
+class ChallengeReviewBody(BaseModel):
+    status: str = Field(..., pattern="^(UNDER_HUMAN_REVIEW|RESOLVED_UPHELD|RESOLVED_OVERTURNED|ESCALATED_ROLLBACK)$")
+    reviewer_notes: str = Field(..., min_length=10, max_length=2000)
+
+
+class RollbackProposalBody(BaseModel):
+    flagged_release_id: str
+    target_release_id: str
+    discrepancy_summary: str = Field(..., min_length=10, max_length=2000)
+    challenge_id: str | None = None
+
+
+@router.get("/challenges")
+def list_challenges(
+    user: CurrentUser = Depends(officer_only),
+    db: Session = Depends(get_db),
+):
+    """List customer challenges to AI explanations/decisions."""
+    rows = db.execute(
+        text("""
+            SELECT c.id, c.application_id, c.challenge_reason, c.status,
+                   c.reviewer_notes, c.created_at, c.resolved_at,
+                   a.current_version_no, a.status AS app_status, a.applicant_id,
+                   p.probability, mr.version_tag
+            FROM decision_challenges c
+            JOIN applications a ON a.id = c.application_id
+            LEFT JOIN model_predictions p ON p.id = c.prediction_id
+            LEFT JOIN model_releases mr ON mr.id = c.model_release_id
+            ORDER BY (c.status = 'OPEN') DESC, c.created_at DESC
+        """)
+    ).all()
+    return [
+        {
+            "id": str(r[0]),
+            "application_id": str(r[1]),
+            "challenge_reason": r[2],
+            "status": r[3],
+            "reviewer_notes": r[4],
+            "created_at": r[5].isoformat(),
+            "resolved_at": r[6].isoformat() if r[6] else None,
+            "data_version": r[7],
+            "app_status": r[8],
+            "applicant_ref": str(r[9])[:8],
+            "probability": r[10],
+            "model_version": r[11],
+        }
+        for r in rows
+    ]
+
+
+@router.post("/challenges/{challenge_id}/review")
+def review_challenge(
+    challenge_id: str,
+    body: ChallengeReviewBody,
+    user: CurrentUser = Depends(officer_only),
+    db: Session = Depends(get_db),
+):
+    """Officer reviews/resolves a customer's challenge and notifies the customer."""
+    cid = _uuid(challenge_id)
+    row = db.execute(
+        text("SELECT application_id, applicant_id FROM decision_challenges WHERE id=:i"),
+        {"i": cid},
+    ).first()
+    if not row:
+        raise HTTPException(404, "Challenge not found")
+
+    db.execute(
+        text("""
+            UPDATE decision_challenges
+               SET status = :s,
+                   reviewer_id = :o,
+                   reviewer_notes = :n,
+                   resolved_at = CASE WHEN :s IN ('RESOLVED_UPHELD','RESOLVED_OVERTURNED') THEN now() ELSE resolved_at END
+             WHERE id = :i
+        """),
+        {"s": body.status, "o": user.id, "n": body.reviewer_notes.strip(), "i": cid},
+    )
+    import json
+    db.execute(
+        text("""
+            INSERT INTO notifications (user_id, application_id, event_type, payload)
+            VALUES (:u, :a, 'challenge.reviewed', CAST(:p AS jsonb))
+        """),
+        {
+            "u": row[1],
+            "a": row[0],
+            "p": json.dumps({"challenge_id": challenge_id, "status": body.status}),
+        },
+    )
+    audit.record(
+        db, actor_id=user.id, actor_role="officer",
+        action="challenge.reviewed", entity_type="application", entity_id=row[0],
+        payload={"challenge_id": challenge_id, "status": body.status},
+    )
+    db.commit()
+    return {"id": challenge_id, "status": body.status}
+
+
+@router.get("/releases")
+def list_model_releases(
+    user: CurrentUser = Depends(officer_only),
+    db: Session = Depends(get_db),
+):
+    """List registered model releases and their approval status."""
+    rows = db.execute(
+        text("""
+            SELECT id, version_tag, approval_status, model_type, code_commit,
+                   feature_schema_version, created_at
+            FROM model_releases
+            ORDER BY created_at DESC
+        """)
+    ).all()
+    return [
+        {
+            "id": str(r[0]),
+            "version_tag": r[1],
+            "approval_status": r[2],
+            "model_type": r[3],
+            "code_commit": r[4],
+            "feature_schema_version": r[5],
+            "created_at": r[6].isoformat(),
+        }
+        for r in rows
+    ]
+
+
+@router.post("/rollbacks", status_code=201)
+def propose_rollback(
+    body: RollbackProposalBody,
+    user: CurrentUser = Depends(officer_only),
+    db: Session = Depends(get_db),
+):
+    """Officer escalates a discrepant model version to higher authorities and suggests rollback."""
+    fid = _uuid(body.flagged_release_id)
+    tid = _uuid(body.target_release_id)
+    if fid == tid:
+        raise HTTPException(400, "Target rollback release must differ from flagged release")
+    cid = _uuid(body.challenge_id) if body.challenge_id else None
+
+    pid = db.execute(
+        text("""
+            INSERT INTO rollback_proposals
+              (flagged_release_id, target_release_id, proposed_by, challenge_id, discrepancy_summary)
+            VALUES (:f, :t, :o, :c, :s)
+            RETURNING id, created_at
+        """),
+        {"f": fid, "t": tid, "o": user.id, "c": cid, "s": body.discrepancy_summary.strip()},
+    ).first()
+
+    if cid:
+        db.execute(
+            text("UPDATE decision_challenges SET status='ESCALATED_ROLLBACK', reviewer_id=:o WHERE id=:c"),
+            {"o": user.id, "c": cid},
+        )
+
+    audit.record(
+        db, actor_id=user.id, actor_role="officer",
+        action="rollback.proposed", entity_type="model_release", entity_id=fid,
+        payload={"proposal_id": str(pid[0]), "flagged_release_id": str(fid), "target_release_id": str(tid)},
+    )
+    db.commit()
+    return {
+        "id": str(pid[0]),
+        "status": "PENDING_HIGHER_APPROVAL",
+        "created_at": pid[1].isoformat(),
+    }
+
+
+@router.get("/rollbacks")
+def list_rollbacks(
+    user: CurrentUser = Depends(officer_only),
+    db: Session = Depends(get_db),
+):
+    """List rollback proposals submitted to higher authorities."""
+    rows = db.execute(
+        text("""
+            SELECT r.id, r.status, r.discrepancy_summary, r.decision_notes,
+                   r.affected_customers_count, r.reassessed_count, r.created_at, r.decided_at,
+                   f.version_tag AS flagged_tag, t.version_tag AS target_tag
+            FROM rollback_proposals r
+            JOIN model_releases f ON f.id = r.flagged_release_id
+            JOIN model_releases t ON t.id = r.target_release_id
+            ORDER BY r.created_at DESC
+        """)
+    ).all()
+    return [
+        {
+            "id": str(r[0]),
+            "status": r[1],
+            "discrepancy_summary": r[2],
+            "decision_notes": r[3],
+            "affected_customers_count": r[4],
+            "reassessed_count": r[5],
+            "created_at": r[6].isoformat(),
+            "decided_at": r[7].isoformat() if r[7] else None,
+            "flagged_version": r[8],
+            "target_version": r[9],
+        }
+        for r in rows
+    ]

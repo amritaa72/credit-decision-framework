@@ -14,6 +14,7 @@ Security rules:
 """
 import uuid
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from .. import audit
@@ -191,3 +192,113 @@ def mark_notification_read(
             raise HTTPException(404, "Notification not found")
     db.commit()
     return {"status": "read"}
+
+
+# ── AI Decision Challenges (Stage 4) ─────────────────────────────────────────
+
+class ChallengeBody(BaseModel):
+    challenge_reason: str = Field(min_length=10, max_length=2000)
+
+
+@router.post("/applications/{app_id}/challenge", status_code=201)
+def submit_challenge(
+    app_id: str,
+    body: ChallengeBody,
+    user: CurrentUser = Depends(applicant_only),
+    db: Session = Depends(get_db),
+):
+    """Allow an applicant unsatisfied with the AI explanation/estimate to request human review."""
+    aid = _uuid(app_id)
+    app_row = db.execute(
+        text("SELECT status FROM applications WHERE id=:i AND applicant_id=:u"),
+        {"i": aid, "u": user.id},
+    ).first()
+    if not app_row:
+        raise HTTPException(404, "Application not found")
+    if app_row[0] not in _EXPLAINED_STATES:
+        raise HTTPException(409, f"Challenges are available once scored (currently '{app_row[0]}').")
+
+    pred_row = db.execute(
+        text("""
+            SELECT id, model_release_id
+            FROM model_predictions
+            WHERE application_id = :a
+            ORDER BY created_at DESC
+            LIMIT 1
+        """),
+        {"a": aid},
+    ).first()
+
+    cid = db.execute(
+        text("""
+            INSERT INTO decision_challenges
+              (application_id, applicant_id, prediction_id, model_release_id, challenge_reason, status)
+            VALUES (:a, :u, :p, :mr, :r, 'OPEN')
+            RETURNING id, created_at
+        """),
+        {
+            "a": aid,
+            "u": user.id,
+            "p": pred_row[0] if pred_row else None,
+            "mr": pred_row[1] if pred_row else None,
+            "r": body.challenge_reason.strip(),
+        },
+    ).first()
+
+    audit.record(
+        db,
+        actor_id=user.id,
+        actor_role="applicant",
+        action="challenge.submitted",
+        entity_type="application",
+        entity_id=aid,
+        payload={"challenge_id": str(cid[0])},
+    )
+    db.commit()
+    return {
+        "id": str(cid[0]),
+        "application_id": app_id,
+        "status": "OPEN",
+        "challenge_reason": body.challenge_reason.strip(),
+        "created_at": cid[1].isoformat(),
+    }
+
+
+@router.get("/applications/{app_id}/challenges")
+def list_challenges(
+    app_id: str,
+    user: CurrentUser = Depends(applicant_only),
+    db: Session = Depends(get_db),
+):
+    """List challenges submitted by the applicant for their application."""
+    aid = _uuid(app_id)
+    own = db.execute(
+        text("SELECT 1 FROM applications WHERE id=:i AND applicant_id=:u"),
+        {"i": aid, "u": user.id},
+    ).first()
+    if not own:
+        raise HTTPException(404, "Application not found")
+
+    rows = db.execute(
+        text("""
+            SELECT c.id, c.challenge_reason, c.status, c.reviewer_notes, c.created_at, c.resolved_at,
+                   mr.version_tag
+            FROM decision_challenges c
+            LEFT JOIN model_releases mr ON mr.id = c.model_release_id
+            WHERE c.application_id = :a
+            ORDER BY c.created_at DESC
+        """),
+        {"a": aid},
+    ).all()
+    return [
+        {
+            "id": str(r[0]),
+            "challenge_reason": r[1],
+            "status": r[2],
+            "reviewer_notes": r[3],
+            "created_at": r[4].isoformat(),
+            "resolved_at": r[5].isoformat() if r[5] else None,
+            "model_version": r[6],
+        }
+        for r in rows
+    ]

@@ -23,6 +23,7 @@ import ExplanationPage from './pages/applicant/Explanation'
 import Notifications from './pages/applicant/Notifications'
 import OfficerQueue from './pages/officer/Queue'
 import ApplicationReview from './pages/officer/ApplicationReview'
+import Governance from './pages/admin/Governance'
 
 function RootRedirect() {
   const { auth } = useAuth()
@@ -71,6 +72,12 @@ export default function App() {
             <Route
               path="/officer/applications/:id"
               element={<ProtectedRoute requiredRole="officer"><ApplicationReview /></ProtectedRoute>}
+            />
+
+            {/* Admin / Higher Authority routes */}
+            <Route
+              path="/admin"
+              element={<ProtectedRoute requiredRole="admin"><Governance /></ProtectedRoute>}
             />
 
             {/* Catch-all */}

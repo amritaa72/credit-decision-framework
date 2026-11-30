@@ -74,6 +74,11 @@ export const applicantApi = {
 
   getExplanation: (id: string) => apiClient.get(`/applications/${id}/explanation`),
 
+  submitChallenge: (id: string, challengeReason: string) =>
+    apiClient.post(`/applications/${id}/challenge`, { challenge_reason: challengeReason }),
+
+  listChallenges: (id: string) => apiClient.get(`/applications/${id}/challenges`),
+
   listNotifications: (unreadOnly = false) =>
     apiClient.get('/me/notifications', { params: { unread_only: unreadOnly } }),
 
@@ -99,4 +104,28 @@ export const officerApi = {
 
   recordOutcome: (id: string, decision: string, rationale: string) =>
     apiClient.post(`/officer/applications/${id}/outcome`, { decision, rationale }),
+
+  listChallenges: () => apiClient.get('/officer/challenges'),
+
+  reviewChallenge: (challengeId: string, status: string, reviewerNotes: string) =>
+    apiClient.post(`/officer/challenges/${challengeId}/review`, { status, reviewer_notes: reviewerNotes }),
+
+  listReleases: () => apiClient.get('/officer/releases'),
+
+  proposeRollback: (flaggedReleaseId: string, targetReleaseId: string, discrepancySummary: string, challengeId?: string) =>
+    apiClient.post('/officer/rollbacks', {
+      flagged_release_id: flaggedReleaseId,
+      target_release_id: targetReleaseId,
+      discrepancy_summary: discrepancySummary,
+      challenge_id: challengeId ?? null,
+    }),
+
+  listRollbacks: () => apiClient.get('/officer/rollbacks'),
+}
+
+export const adminApi = {
+  listRollbacks: () => apiClient.get('/admin/rollbacks'),
+
+  decideRollback: (proposalId: string, action: 'APPROVE' | 'REJECT', decisionNotes: string) =>
+    apiClient.post(`/admin/rollbacks/${proposalId}/decide`, { action, decision_notes: decisionNotes }),
 }

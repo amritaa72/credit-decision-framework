@@ -20,7 +20,7 @@ export function BankHeader({ unreadCount = 0 }: Props) {
     navigate('/login')
   }
 
-  const homePath = auth?.role === 'officer' ? '/officer' : '/dashboard'
+  const homePath = auth?.role === 'officer' ? '/officer' : auth?.role === 'admin' ? '/admin' : '/dashboard'
 
   return (
     <header className="shadow-sm">
@@ -48,7 +48,9 @@ export function BankHeader({ unreadCount = 0 }: Props) {
               <p className="text-[11px] text-blue-100/90">
                 {auth?.role === 'officer'
                   ? 'Credit Underwriting & Risk Workbench'
-                  : 'Retail Credit Application Portal'}
+                  : auth?.role === 'admin'
+                    ? 'Higher Authority Governance & Rollback Control'
+                    : 'Retail Credit Application Portal'}
               </p>
             </div>
           </Link>

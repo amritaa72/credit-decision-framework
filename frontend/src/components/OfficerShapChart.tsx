@@ -45,6 +45,8 @@ export function OfficerShapChart({ modelOutput, applicantData }: Props) {
   const pred = modelOutput.prediction
   const exp = modelOutput.explanation
   const rel = modelOutput.model_release
+  const codeProv = modelOutput.code_provenance
+  const rules = modelOutput.banking_rules
 
   if (!pred) return null
 
@@ -247,6 +249,49 @@ export function OfficerShapChart({ modelOutput, applicantData }: Props) {
               </span>
             </span>
           </div>
+        </div>
+      )}
+
+      {/* Code & Banking Rules Provenance */}
+      {(codeProv || rules) && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {codeProv && (
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2">
+              <h4 className="text-xs font-bold uppercase tracking-wide text-[#004C8F]">
+                Code Version Provenance
+              </h4>
+              {rel?.code_commit && (
+                <p className="text-[11px] text-slate-500">
+                  Commit: <span className="font-mono text-slate-800">{rel.code_commit.slice(0, 10)}</span>
+                </p>
+              )}
+              <div className="space-y-1 text-xs">
+                {Object.entries(codeProv).map(([k, v]) => (
+                  <div key={k} className="flex flex-col">
+                    <span className="text-[11px] text-slate-500">{k}</span>
+                    <span className="font-mono text-[11px] text-slate-800 break-all">{String(v)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {rules && (
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2">
+              <h4 className="text-xs font-bold uppercase tracking-wide text-[#004C8F]">
+                Banking Rules at This Version
+              </h4>
+              <div className="space-y-1 text-xs">
+                {Object.entries(rules).map(([k, v]) => (
+                  <div key={k} className="flex flex-col">
+                    <span className="text-[11px] text-slate-500">{k}</span>
+                    <span className="font-mono text-[11px] text-slate-800 break-all">
+                      {Array.isArray(v) ? v.join(', ') : String(v)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

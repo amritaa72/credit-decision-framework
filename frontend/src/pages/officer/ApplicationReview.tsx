@@ -21,7 +21,7 @@ import { PrototypeDisclaimer } from '../../components/PrototypeDisclaimer'
 import { OfficerShapChart } from '../../components/OfficerShapChart'
 import { ApplicantProfileCharts } from '../../components/ApplicantProfileCharts'
 import { VersionHistoryPanel } from '../../components/VersionHistoryPanel'
-import type { ApplicationStatus, ApplicationVersion, ModelOutput } from '../../types'
+import type { ApplicationStatus, ApplicationVersion, ModelOutput, ModelReleaseItem } from '../../types'
 
 type Step = 'A' | 'B' | 'C' | 'D' | 'done'
 
@@ -48,11 +48,15 @@ export default function ApplicationReview() {
 
   const [app, setApp] = useState<AppDetail | null>(null)
   const [versions, setVersions] = useState<ApplicationVersion[]>([])
+  const [releases, setReleases] = useState<ModelReleaseItem[]>([])
   const [step, setStep] = useState<Step>('A')
   const [assessmentText, setAssessmentText] = useState('')
   const [modelOutput, setModelOutput] = useState<ModelOutput | null>(null)
   const [decision, setDecision] = useState<'APPROVED' | 'DECLINED' | 'REFERRED'>('REFERRED')
   const [rationale, setRationale] = useState('')
+  const [targetReleaseId, setTargetReleaseId] = useState('')
+  const [discrepancySummary, setDiscrepancySummary] = useState('')
+  const [rollbackMsg, setRollbackMsg] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
@@ -60,10 +64,11 @@ export default function ApplicationReview() {
   // Step A: load application (triggers HUMAN_REVIEW_IN_PROGRESS transition) + version history
   useEffect(() => {
     if (!id) return
-    Promise.all([officerApi.getApplication(id), officerApi.getVersions(id)])
-      .then(([appRes, verRes]) => {
+    Promise.all([officerApi.getApplication(id), officerApi.getVersions(id), officerApi.listReleases()])
+      .then(([appRes, verRes, relRes]) => {
         setApp(appRes.data)
         setVersions(verRes.data)
+        setReleases(relRes.data)
         setStep('B')
       })
       .catch(() => setError('Failed to load application.'))
@@ -93,9 +98,29 @@ export default function ApplicationReview() {
     try {
       const r = await officerApi.getModelOutput(id)
       setModelOutput(r.data)
+      const flaggedId = r.data?.model_release?.id
+      const other = releases.find((rel) => rel.id !== flaggedId)
+      if (other) setTargetReleaseId(other.id)
       setStep('D')
     } catch (err: unknown) {
       setError(formatApiError(err, 'Failed to retrieve model output.'))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function escalateRollback() {
+    const flaggedId = modelOutput?.model_release?.id
+    if (!flaggedId || !targetReleaseId) return
+    setSubmitting(true)
+    setError(null)
+    setRollbackMsg(null)
+    try {
+      await officerApi.proposeRollback(flaggedId, targetReleaseId, discrepancySummary)
+      setRollbackMsg('Rollback proposal escalated to higher authorities for approval & customer re-assessment.')
+      setDiscrepancySummary('')
+    } catch (err: unknown) {
+      setError(formatApiError(err, 'Failed to submit rollback proposal.'))
     } finally {
       setSubmitting(false)
     }
@@ -257,6 +282,54 @@ export default function ApplicationReview() {
               </p>
             )}
           </div>
+
+          {/* Escalate version discrepancy to higher authority */}
+          {modelOutput.model_output_available && modelOutput.model_release?.id && (
+            <div className="bg-amber-50/70 rounded-xl border border-amber-300 p-5 shadow-sm space-y-3">
+              <h3 className="text-sm font-bold text-amber-950">
+                Discrepancy in Model / Code Version? Escalate to Higher Authority
+              </h3>
+              <p className="text-xs text-amber-900">
+                If version <span className="font-mono font-semibold">{modelOutput.model_release.version_tag}</span> is producing systematic discrepancies, propose a rollback. Higher authorities can approve the rollback, notify all affected customers, and re-assess them under the target version.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-amber-900 mb-1">
+                    Suggested Rollback Target Version
+                  </label>
+                  <select
+                    value={targetReleaseId}
+                    onChange={(e) => setTargetReleaseId(e.target.value)}
+                    className="w-full border border-amber-300 bg-white rounded px-3 py-1.5 text-sm"
+                  >
+                    {releases
+                      .filter((rel) => rel.id !== modelOutput.model_release?.id)
+                      .map((rel) => (
+                        <option key={rel.id} value={rel.id}>
+                          {rel.version_tag} ({rel.approval_status})
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              </div>
+              <textarea
+                rows={2}
+                value={discrepancySummary}
+                onChange={(e) => setDiscrepancySummary(e.target.value)}
+                placeholder="Describe the discrepancy observed in this code/banking-rule version (min 10 chars)…"
+                className="w-full border border-amber-300 bg-white rounded px-3 py-2 text-sm"
+              />
+              {rollbackMsg && <p className="text-xs font-semibold text-emerald-800">{rollbackMsg}</p>}
+              <button
+                type="button"
+                disabled={submitting || !targetReleaseId || discrepancySummary.trim().length < 10}
+                onClick={escalateRollback}
+                className="bg-[#ED1C24] text-white px-4 py-2 rounded-md text-xs font-semibold hover:bg-red-700 disabled:opacity-50"
+              >
+                Escalate Discrepancy &amp; Suggest Rollback
+              </button>
+            </div>
+          )}
 
           {/* Outcome form */}
           <div className="bg-white rounded-lg border p-5 shadow-sm space-y-3">

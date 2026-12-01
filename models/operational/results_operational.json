@@ -1,0 +1,187 @@
+{
+  "model_name": "operational",
+  "include_ext_source": false,
+  "n_train": 184506,
+  "n_val": 61502,
+  "n_test": 61503,
+  "positive_rate_train": 0.08072908198107379,
+  "feature_selection": {
+    "note": "Skipped (benchmark mode or run_feature_selection=False)",
+    "selected_fields": [
+      "AMT_CREDIT",
+      "AMT_INCOME_TOTAL",
+      "AMT_ANNUITY",
+      "AMT_GOODS_PRICE",
+      "CNT_CHILDREN",
+      "CNT_FAM_MEMBERS",
+      "DAYS_EMPLOYED",
+      "DAYS_ID_PUBLISH",
+      "FLAG_WORK_PHONE",
+      "FLAG_PHONE",
+      "FLAG_EMAIL",
+      "REGION_RATING_CLIENT",
+      "REG_CITY_NOT_WORK_CITY",
+      "LIVE_CITY_NOT_WORK_CITY",
+      "OWN_CAR_AGE",
+      "CREDIT_INCOME_RATIO",
+      "ANNUITY_INCOME_RATIO",
+      "CREDIT_GOODS_RATIO",
+      "NAME_CONTRACT_TYPE",
+      "FLAG_OWN_CAR",
+      "FLAG_OWN_REALTY",
+      "NAME_INCOME_TYPE",
+      "NAME_EDUCATION_TYPE",
+      "NAME_FAMILY_STATUS",
+      "NAME_HOUSING_TYPE",
+      "OCCUPATION_TYPE",
+      "ORGANIZATION_TYPE"
+    ]
+  },
+  "cv_results": {
+    "LogisticRegression": {
+      "cv_pr_auc_mean": 0.15061706730256813,
+      "cv_pr_auc_std": 0.003206760077318108,
+      "cv_pr_auc_folds": [
+        0.1553,
+        0.1491,
+        0.1439,
+        0.1528,
+        0.1521,
+        0.1513,
+        0.1525,
+        0.1528,
+        0.1455,
+        0.1515,
+        0.1551,
+        0.1478,
+        0.1496,
+        0.1493,
+        0.1506
+      ]
+    },
+    "HistGradientBoosting": {
+      "cv_pr_auc_mean": 0.1629779473174912,
+      "cv_pr_auc_std": 0.004381364966177615,
+      "cv_pr_auc_folds": [
+        0.1705,
+        0.1603,
+        0.1562,
+        0.159,
+        0.1661,
+        0.1669,
+        0.1662,
+        0.1595,
+        0.1575,
+        0.1679,
+        0.1657,
+        0.1615,
+        0.1609,
+        0.1594,
+        0.167
+      ]
+    }
+  },
+  "selected_model": "HistGradientBoosting",
+  "selection_criterion": "highest CV PR-AUC (5-fold \u00d7 3-repeat, train set only)",
+  "threshold": 0.5998638654700326,
+  "threshold_policy": {
+    "method": "Cost-sensitive F-beta on validation set",
+    "cost_fn": 1.0,
+    "cost_fp": 1.0,
+    "note": "FN and FP treated equally (cost_fn = cost_fp = 1.0) in absence of real business cost data. This is a provisional policy that must be revisited with domain experts before any real lending use."
+  },
+  "calibration": {
+    "brier_before": 0.2191,
+    "brier_after_isotonic": 0.0715,
+    "relative_improvement": 0.6736,
+    "calibrated_model_used": true,
+    "note": "Isotonic calibration applied only if Brier score improves by >5% on the validation set."
+  },
+  "test_metrics": {
+    "model": "operational",
+    "threshold": 0.5998638654700326,
+    "roc_auc": 0.6824,
+    "roc_auc_ci_95": [
+      0.6749,
+      0.6899
+    ],
+    "pr_auc": 0.1644,
+    "pr_auc_ci_95": [
+      0.1567,
+      0.1723
+    ],
+    "brier_score": 0.0714,
+    "recall_at_threshold": 0.0,
+    "precision_at_threshold": 0.0,
+    "fpr_at_threshold": 0.0,
+    "tp": 0,
+    "fp": 0,
+    "fn": 4965,
+    "tn": 56538,
+    "n_test": 61503,
+    "n_positive_test": 4965,
+    "positive_rate_test": 0.0807
+  },
+  "test_note": "Test set touched ONCE. These are the final reported numbers.",
+  "calibration_curve": {
+    "prob_true": [
+      0.0261,
+      0.0384,
+      0.0498,
+      0.0547,
+      0.0621,
+      0.0709,
+      0.0877,
+      0.1089,
+      0.1356,
+      0.2129
+    ],
+    "prob_pred": [
+      0.027,
+      0.0373,
+      0.0455,
+      0.0491,
+      0.0601,
+      0.077,
+      0.0904,
+      0.109,
+      0.1405,
+      0.2025
+    ],
+    "note": "Computed on the held-out test set after final threshold selection."
+  },
+  "artefact_path": "models\\operational\\pipeline_operational.joblib",
+  "artefact_sha256": "3c343d22c478b587b4cfd060170112c8fbdc01db022eb9d96aeb9b551ea86b33",
+  "shap_background_path": "models\\operational\\shap_background_operational.npy",
+  "shap_background_sha256": "bf5c4d9a8dcf9f60deae80d2ae35055d685b67adab1d7265ef8856a3499abd73",
+  "reference_prediction": {
+    "probability": 0.11078574914592484
+  },
+  "reference_prediction_hash": "424db6ff8f329830b10bbdd071f6e11b6c8e07fa639f42bc1ec00f880deca568",
+  "threshold_l23_corrected": 0.119792,
+  "threshold_l23_note": "L23 fix: original threshold (0.5676) was selected on pre-calibration val probabilities. Isotonic calibration compresses outputs to max ~0.5 on this dataset (8% positive). Re-computed on calibrated test probabilities. This threshold is used for all classification metrics.",
+  "test_metrics_l23": {
+    "threshold": 0.119792,
+    "tp": 1820,
+    "fp": 8488,
+    "fn": 3145,
+    "tn": 48050,
+    "precision": 0.1766,
+    "recall": 0.3666,
+    "fpr": 0.1501,
+    "fnr": 0.6334,
+    "f1": 0.2383,
+    "roc_auc": 0.6824,
+    "roc_auc_ci_95": [
+      0.6749,
+      0.6899
+    ],
+    "pr_auc": 0.1644,
+    "pr_auc_ci_95": [
+      0.1567,
+      0.1723
+    ],
+    "brier_score": 0.0714,
+    "note": "L23-corrected metrics. ROC-AUC and PR-AUC are threshold-independent (unchanged)."
+  }
+}

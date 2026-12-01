@@ -218,3 +218,29 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- project-specific (added Stage 1): artefacts, data and local state must never be committed
+*.joblib
+*.pkl
+*.pickle
+mlruns/
+data/raw/
+data/private/
+*.dump
+*.sql.gz
+backups/
+
+# --- project-specific (added Stage 2): ML artefacts, model binaries, raw numpy arrays
+# models/ directory holds trained pipelines and results JSON.
+# Binary artefacts (.joblib, .npy) are NOT committed.
+# Results JSON and comparison JSON ARE committed after a training run.
+models/**/*.joblib
+models/**/*.npy
+models/data_manifest.json
+models/fairness_report.json
+
+
+# --- project-specific (added Stage 3): frontend build artefacts
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/

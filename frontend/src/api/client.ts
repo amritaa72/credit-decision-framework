@@ -136,6 +136,10 @@ export const adminApi = {
       rules,
       linked_model_tag: linkedModelTag ?? null,
     }),
+
+  listApplications: () => apiClient.get('/admin/applications'),
+
+  getApplication: (appId: string) => apiClient.get(`/admin/applications/${appId}`),
 }
 
 export const policyApi = {

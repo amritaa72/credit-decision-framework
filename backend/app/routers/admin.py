@@ -58,6 +58,113 @@ def events(limit: int = Query(50, ge=1, le=500), entity_id: str | None = None,
              "entity_id": str(r[5]) if r[5] else None, "payload": r[6]} for r in rows]
 
 
+@router.get("/applications")
+def list_applications_for_admin(
+    limit: int = Query(50, ge=1, le=200),
+    admin: CurrentUser = Depends(admin_only),
+    db: Session = Depends(get_db),
+):
+    """Admin overview of applications with applicant ID and loans held per applicant."""
+    rows = db.execute(
+        text("""
+            SELECT a.id, a.applicant_id, a.status, a.current_version_no, a.created_at,
+                   v.data->>'NAME_CONTRACT_TYPE' AS loan_type,
+                   (v.data->>'AMT_CREDIT')::float AS amt_credit,
+                   (
+                     SELECT count(*)
+                     FROM outcomes o2
+                     JOIN applications a2 ON a2.id = o2.application_id
+                     WHERE a2.applicant_id = a.applicant_id AND o2.decision = 'APPROVED'
+                   ) AS loans_held,
+                   (
+                     SELECT count(*)
+                     FROM applications a3
+                     WHERE a3.applicant_id = a.applicant_id
+                   ) AS total_apps,
+                   o.decision
+            FROM applications a
+            JOIN application_data_versions v
+              ON v.application_id = a.id AND v.version_no = a.current_version_no
+            LEFT JOIN outcomes o ON o.application_id = a.id
+            ORDER BY a.created_at DESC
+            LIMIT :l
+        """),
+        {"l": limit},
+    ).all()
+    return [
+        {
+            "id": str(r[0]),
+            "applicant_id": str(r[1]),
+            "applicant_ref": str(r[1])[:8],
+            "status": r[2],
+            "data_version": r[3],
+            "created_at": r[4].isoformat(),
+            "loan_type": r[5],
+            "amt_credit": r[6],
+            "loans_held": int(r[7] or 0),
+            "total_applications": int(r[8] or 0),
+            "decision": r[9],
+        }
+        for r in rows
+    ]
+
+
+@router.get("/applications/{app_id}")
+def get_application_for_admin(
+    app_id: str,
+    admin: CurrentUser = Depends(admin_only),
+    db: Session = Depends(get_db),
+):
+    """Admin detail view for one application showing applicant_id, loans_held, and data."""
+    try:
+        aid = uuid.UUID(app_id)
+    except ValueError:
+        raise HTTPException(404, "Application not found")
+    r = db.execute(
+        text("""
+            SELECT a.id, a.applicant_id, a.status, a.current_version_no, a.created_at,
+                   v.data, v.feature_schema_version, o.decision, o.rationale
+            FROM applications a
+            JOIN application_data_versions v
+              ON v.application_id = a.id AND v.version_no = a.current_version_no
+            LEFT JOIN outcomes o ON o.application_id = a.id
+            WHERE a.id = :i
+        """),
+        {"i": aid},
+    ).first()
+    if not r:
+        raise HTTPException(404, "Application not found")
+    applicant_id = r[1]
+    loans_held = db.execute(
+        text("""
+            SELECT count(*)
+            FROM outcomes o
+            JOIN applications a ON a.id = o.application_id
+            WHERE a.applicant_id = :u AND o.decision = 'APPROVED'
+        """),
+        {"u": applicant_id},
+    ).scalar() or 0
+    total_apps = db.execute(
+        text("SELECT count(*) FROM applications WHERE applicant_id = :u"),
+        {"u": applicant_id},
+    ).scalar() or 0
+    return {
+        "id": str(r[0]),
+        "applicant_id": str(applicant_id),
+        "applicant_ref": str(applicant_id)[:8],
+        "status": r[2],
+        "data_version": r[3],
+        "created_at": r[4].isoformat(),
+        "data": r[5],
+        "feature_schema_version": r[6],
+        "decision": r[7],
+        "rationale": r[8],
+        "loans_held": int(loans_held),
+        "total_applications": int(total_apps),
+        "has_prior_loan": int(loans_held) > 0,
+    }
+
+
 @router.get("/rollbacks")
 def list_rollback_proposals(admin: CurrentUser = Depends(admin_only), db: Session = Depends(get_db)):
     """Higher authority view of all officer-escalated rollback proposals."""

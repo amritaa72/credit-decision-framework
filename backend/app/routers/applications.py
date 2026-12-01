@@ -19,7 +19,7 @@ class NewVersionIn(BaseModel):
     reason: str = Field(min_length=3, max_length=500)
 
 
-_COLS = """a.id,a.status,a.current_version_no,a.created_at,v.data,v.feature_schema_version"""
+_COLS = """a.id,a.status,a.current_version_no,a.created_at,v.data,v.feature_schema_version,a.applicant_id"""
 _JOIN = """FROM applications a JOIN application_data_versions v
            ON v.application_id=a.id AND v.version_no=a.current_version_no"""
 
@@ -31,6 +31,36 @@ def _out(r, db: Session | None = None):
         "note": "Prototype: a model risk estimate, not a lending decision.",
     }
     if db is not None:
+        applicant_id = r[6]
+        prior_apps = db.execute(
+            text("SELECT count(*) FROM applications WHERE applicant_id=:u AND id<>:a"),
+            {"u": applicant_id, "a": r[0]},
+        ).scalar() or 0
+        prior_loans = db.execute(
+            text("""
+                SELECT count(*)
+                FROM outcomes o
+                JOIN applications a ON a.id = o.application_id
+                WHERE a.applicant_id = :u AND a.id <> :a AND o.decision = 'APPROVED'
+            """),
+            {"u": applicant_id, "a": r[0]},
+        ).scalar() or 0
+        total_loans = db.execute(
+            text("""
+                SELECT count(*)
+                FROM outcomes o
+                JOIN applications a ON a.id = o.application_id
+                WHERE a.applicant_id = :u AND o.decision = 'APPROVED'
+            """),
+            {"u": applicant_id},
+        ).scalar() or 0
+        out["loan_history"] = {
+            "has_prior_applications": prior_apps > 0,
+            "has_prior_loan": prior_loans > 0,
+            "prior_applications_count": int(prior_apps),
+            "prior_approved_loans_count": int(prior_loans),
+            "total_loans_held": int(total_loans),
+        }
         pred = db.execute(
             text("""
                 SELECT probability, predicted_class, threshold_used, out_of_domain_flag, created_at
@@ -143,49 +173,19 @@ def list_versions(app_id: str, user: CurrentUser = Depends(applicant_only), db: 
     ]
 
 
-@router.post("/{app_id}/versions", status_code=201)
+@router.post("/{app_id}/versions", status_code=403)
 def create_version(
     app_id: str,
     body: NewVersionIn,
     user: CurrentUser = Depends(applicant_only),
     db: Session = Depends(get_db),
 ):
-    """Append a new immutable data version (n+1) while preserving all prior versions."""
-    aid = _uuid(app_id)
-    cur = _own(db, aid, user)
-    if cur[1] == "OUTCOME_RECORDED":
-        raise HTTPException(409, "Cannot add a new version after an outcome has been recorded")
-    next_ver = int(cur[2]) + 1
-    db.execute(
-        text("""
-            INSERT INTO application_data_versions
-              (application_id, version_no, data, feature_schema_version, created_by, reason)
-            VALUES (:a, :v, CAST(:d AS jsonb), :f, :u, :r)
-        """),
-        {
-            "a": aid,
-            "v": next_ver,
-            "d": json.dumps(body.data.model_dump()),
-            "f": FEATURE_SCHEMA_VERSION,
-            "u": user.id,
-            "r": body.reason.strip(),
-        },
+    """Applicants cannot edit an existing submission; they must submit a new loan application."""
+    _own(db, _uuid(app_id), user)
+    raise HTTPException(
+        403,
+        "Applications cannot be edited once created. Please submit a new loan application instead.",
     )
-    db.execute(
-        text("UPDATE applications SET current_version_no=:v, updated_at=now() WHERE id=:a"),
-        {"v": next_ver, "a": aid},
-    )
-    audit.record(
-        db,
-        actor_id=user.id,
-        actor_role="applicant",
-        action="application.version_created",
-        entity_type="application",
-        entity_id=aid,
-        payload={"version_no": next_ver, "reason": body.reason.strip(), "feature_schema": FEATURE_SCHEMA_VERSION},
-    )
-    db.commit()
-    return _out(_own(db, aid, user))
 
 
 @router.post("/{app_id}/submit")

@@ -27,10 +27,19 @@ type Step = 'A' | 'B' | 'C' | 'D' | 'done'
 
 interface AppDetail {
   id: string
+  applicant_id?: string
+  applicant_ref?: string
   status: ApplicationStatus
   data_version: number
   data: Record<string, unknown>
   feature_schema_version: string
+  loan_history?: {
+    has_prior_applications: boolean
+    has_prior_loan: boolean
+    prior_applications_count: number
+    prior_approved_loans_count: number
+    total_loans_held: number
+  }
   review_progress?: {
     has_assessment: boolean
     assessment_text: string | null
@@ -252,13 +261,38 @@ export default function ApplicationReview() {
       {/* Application data — always visible */}
       {app && (
         <div className="bg-white rounded-lg border p-5 shadow-sm">
-          <div className="flex justify-between items-start mb-3">
+          <div className="flex flex-wrap justify-between items-start gap-4 mb-3">
             <div>
-              <h1 className="text-lg font-bold text-gray-800">Application Review</h1>
-              <p className="text-xs font-mono text-gray-400">{app.id}</p>
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h1 className="text-lg font-bold text-gray-800">Application Review</h1>
+                <StatusBadge status={app.status} />
+              </div>
+              <p className="text-xs font-mono text-gray-400 mt-0.5">{app.id}</p>
             </div>
-            <StatusBadge status={app.status} />
+            <div className="text-right bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 min-w-[170px]">
+              <div className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">
+                Applicant ID
+              </div>
+              <div className="text-xs font-mono font-bold text-slate-800 break-all">
+                {app.applicant_ref ?? app.applicant_id ?? '—'}
+              </div>
+              <div className="mt-1 pt-1 border-t border-slate-200 text-xs text-slate-600">
+                Loans Held: <span className="font-bold text-[#004C8F]">{app.loan_history?.total_loans_held ?? 0}</span>
+              </div>
+            </div>
           </div>
+
+          {app.loan_history && (app.loan_history.has_prior_loan || app.loan_history.has_prior_applications) && (
+            <div className={`mb-3 rounded-md border px-3 py-2 text-xs ${
+              app.loan_history.has_prior_loan
+                ? 'bg-amber-50 border-amber-200 text-amber-900'
+                : 'bg-blue-50 border-blue-200 text-[#004C8F]'
+            }`}>
+              {app.loan_history.has_prior_loan
+                ? `Prior loan alert: this applicant holds ${app.loan_history.prior_approved_loans_count} prior approved loan(s) (${app.loan_history.prior_applications_count} prior application(s)).`
+                : `Repeat applicant: ${app.loan_history.prior_applications_count} prior application(s) on record (0 approved loans yet).`}
+            </div>
+          )}
 
           <div className="mt-4 space-y-4">
             <ApplicantProfileCharts data={app.data} />

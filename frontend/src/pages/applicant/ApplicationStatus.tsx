@@ -1,8 +1,7 @@
 /**
- * ApplicationStatus page — shows current state, version history, and amendment controls.
+ * ApplicationStatus page — shows current state, policy/system version history, and prior loan notice.
  */
 import { useEffect, useState } from 'react'
-import type { FormEvent } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { applicantApi } from '../../api/client'
 import { BankHeader } from '../../components/BankHeader'
@@ -33,14 +32,6 @@ export default function ApplicationStatus() {
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
-  // New-version amendment state
-  const [editing, setEditing] = useState(false)
-  const [reason, setReason] = useState('')
-  const [credit, setCredit] = useState('')
-  const [income, setIncome] = useState('')
-  const [annuity, setAnnuity] = useState('')
-  const [savingVersion, setSavingVersion] = useState(false)
-
   useEffect(() => {
     if (!id) return
     let cancelled = false
@@ -55,9 +46,6 @@ export default function ApplicationStatus() {
         if (cancelled) return
         setApp(appRes.data)
         setVersions(verRes.data)
-        setCredit(String(appRes.data.data?.AMT_CREDIT ?? ''))
-        setIncome(String(appRes.data.data?.AMT_INCOME_TOTAL ?? ''))
-        setAnnuity(String(appRes.data.data?.AMT_ANNUITY ?? ''))
         if (PROCESSING_STATES.has(appRes.data.status)) {
           timer = setTimeout(load, 2000)
         }
@@ -93,31 +81,6 @@ export default function ApplicationStatus() {
       setError(formatError(err, 'Could not submit application.'))
     } finally {
       setSubmitting(false)
-    }
-  }
-
-  async function handleCreateVersion(e: FormEvent) {
-    e.preventDefault()
-    if (!id || !app) return
-    setSavingVersion(true)
-    setError(null)
-    try {
-      const updatedData = {
-        ...app.data,
-        AMT_CREDIT: parseFloat(credit),
-        AMT_INCOME_TOTAL: parseFloat(income),
-        AMT_ANNUITY: parseFloat(annuity),
-      }
-      const r = await applicantApi.createVersion(id, updatedData, reason)
-      const verRes = await applicantApi.listVersions(id)
-      setApp(r.data)
-      setVersions(verRes.data)
-      setReason('')
-      setEditing(false)
-    } catch (err: unknown) {
-      setError(formatError(err, 'Could not create new version.'))
-    } finally {
-      setSavingVersion(false)
     }
   }
 
@@ -161,14 +124,28 @@ export default function ApplicationStatus() {
               <dd className="text-slate-800 font-mono text-xs mt-1">{app.feature_schema_version}</dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-500 uppercase">Current Version</dt>
+              <dt className="text-xs text-slate-500 uppercase">Policy / System Version</dt>
               <dd className="text-[#004C8F] font-bold mt-0.5">v{app.data_version}</dd>
             </div>
           </dl>
 
+          {app.loan_history && (app.loan_history.has_prior_loan || app.loan_history.has_prior_applications) && (
+            <div className={`mt-4 rounded-lg border px-4 py-3 text-xs ${
+              app.loan_history.has_prior_loan
+                ? 'bg-amber-50 border-amber-200 text-amber-900'
+                : 'bg-blue-50 border-blue-200 text-[#004C8F]'
+            }`}>
+              <p className="font-semibold">
+                {app.loan_history.has_prior_loan
+                  ? `Prior loan on record: ${app.loan_history.prior_approved_loans_count} approved loan(s) previously held under your account.`
+                  : `Prior application history: ${app.loan_history.prior_applications_count} earlier application(s) on record under your account.`}
+              </p>
+            </div>
+          )}
+
           {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
 
-          <div className="mt-5 flex gap-3 flex-wrap">
+          <div className="mt-5 flex gap-3 flex-wrap items-center">
             {app.status === 'DRAFT' && (
               <button
                 onClick={handleSubmit}
@@ -186,83 +163,16 @@ export default function ApplicationStatus() {
                 View Explanation
               </Link>
             )}
-            {app.status !== 'OUTCOME_RECORDED' && (
-              <button
-                type="button"
-                onClick={() => setEditing((v) => !v)}
-                className="border border-[#004C8F] text-[#004C8F] px-4 py-2 rounded-md text-sm font-semibold hover:bg-blue-50"
-              >
-                {editing ? 'Cancel Amendment' : `+ Amend (Create v${app.data_version + 1})`}
-              </button>
-            )}
+            <Link
+              to="/apply"
+              className="border border-[#004C8F] text-[#004C8F] px-4 py-2 rounded-md text-sm font-semibold hover:bg-blue-50"
+            >
+              + Apply for Another Loan
+            </Link>
           </div>
-
-          {editing && (
-            <form onSubmit={handleCreateVersion} className="mt-5 border-t border-slate-200 pt-4 space-y-3">
-              <h2 className="text-sm font-semibold text-slate-800">
-                Create New Application Version (v{app.data_version + 1})
-              </h2>
-              <p className="text-xs text-slate-500">
-                Creates a new immutable version while preserving v1–v{app.data_version} in history.
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Loan Amount (₹)</label>
-                  <input
-                    type="number"
-                    required
-                    min={1000}
-                    value={credit}
-                    onChange={(e) => setCredit(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm focus:ring-2 focus:ring-[#004C8F]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Annual Income (₹)</label>
-                  <input
-                    type="number"
-                    required
-                    min={1}
-                    value={income}
-                    onChange={(e) => setIncome(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm focus:ring-2 focus:ring-[#004C8F]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Monthly Payment (₹)</label>
-                  <input
-                    type="number"
-                    required
-                    min={100}
-                    value={annuity}
-                    onChange={(e) => setAnnuity(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm focus:ring-2 focus:ring-[#004C8F]"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">
-                  Reason for new version (required)
-                </label>
-                <input
-                  type="text"
-                  required
-                  minLength={3}
-                  placeholder="e.g. Updated declared annual income after verification"
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-sm focus:ring-2 focus:ring-[#004C8F]"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={savingVersion}
-                className="bg-[#004C8F] text-white px-4 py-1.5 rounded text-sm font-semibold hover:bg-[#00386B] disabled:opacity-50"
-              >
-                {savingVersion ? 'Saving…' : `Save Version v${app.data_version + 1}`}
-              </button>
-            </form>
-          )}
+          <p className="mt-2 text-xs text-slate-500">
+            Submitted applications are immutable under Policy Version v{app.data_version}. To request additional credit, submit a new loan application under a new ID.
+          </p>
 
           {app.note && (
             <p className="mt-4 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-3 py-2">

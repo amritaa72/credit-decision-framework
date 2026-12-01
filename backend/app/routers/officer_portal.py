@@ -76,10 +76,10 @@ def _uuid(v: str):
 
 
 def _get_app(db: Session, aid: uuid.UUID) -> dict:
-    """Fetch application + latest data version; 404 if not found."""
+    """Fetch application + latest data version + borrower loan count; 404 if not found."""
     r = db.execute(
         text("""
-            SELECT a.id, a.status, v.version_no, v.data, v.feature_schema_version
+            SELECT a.id, a.status, v.version_no, v.data, v.feature_schema_version, a.applicant_id
             FROM applications a
             JOIN application_data_versions v
               ON v.application_id = a.id AND v.version_no = a.current_version_no
@@ -89,8 +89,45 @@ def _get_app(db: Session, aid: uuid.UUID) -> dict:
     ).first()
     if not r:
         raise HTTPException(404, "Application not found")
-    return {"id": str(r[0]), "status": r[1], "data_version": r[2],
-            "data": r[3], "feature_schema_version": r[4]}
+    applicant_id = r[5]
+    prior_apps = db.execute(
+        text("SELECT count(*) FROM applications WHERE applicant_id=:u AND id<>:a"),
+        {"u": applicant_id, "a": aid},
+    ).scalar() or 0
+    prior_loans = db.execute(
+        text("""
+            SELECT count(*)
+            FROM outcomes o
+            JOIN applications a ON a.id = o.application_id
+            WHERE a.applicant_id = :u AND a.id <> :a AND o.decision = 'APPROVED'
+        """),
+        {"u": applicant_id, "a": aid},
+    ).scalar() or 0
+    total_loans = db.execute(
+        text("""
+            SELECT count(*)
+            FROM outcomes o
+            JOIN applications a ON a.id = o.application_id
+            WHERE a.applicant_id = :u AND o.decision = 'APPROVED'
+        """),
+        {"u": applicant_id},
+    ).scalar() or 0
+    return {
+        "id": str(r[0]),
+        "status": r[1],
+        "data_version": r[2],
+        "data": r[3],
+        "feature_schema_version": r[4],
+        "applicant_id": str(applicant_id),
+        "applicant_ref": str(applicant_id)[:8],
+        "loan_history": {
+            "has_prior_applications": prior_apps > 0,
+            "has_prior_loan": prior_loans > 0,
+            "prior_applications_count": int(prior_apps),
+            "prior_approved_loans_count": int(prior_loans),
+            "total_loans_held": int(total_loans),
+        },
+    }
 
 
 # ── Queue ─────────────────────────────────────────────────────────────────────

@@ -90,9 +90,14 @@ export default function ApplicantDashboard() {
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-mono text-slate-400">{app.id}</span>
-                  <span className="px-2 py-0.5 rounded bg-blue-50 text-[#004C8F] text-xs font-semibold">
+                  <span className="px-2 py-0.5 rounded bg-blue-50 text-[#004C8F] text-xs font-semibold" title="System / policy version">
                     v{app.data_version}
                   </span>
+                  {app.loan_history?.has_prior_loan && (
+                    <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-semibold">
+                      Prior Loan on Record ({app.loan_history.prior_approved_loans_count})
+                    </span>
+                  )}
                 </div>
                 <p className="text-sm font-medium text-slate-800">
                   {String(app.data?.NAME_CONTRACT_TYPE ?? 'Credit Application')} · Loan ₹

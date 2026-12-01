@@ -20,14 +20,24 @@ export type ApplicationStatus =
   | 'HUMAN_REVIEW_IN_PROGRESS'
   | 'OUTCOME_RECORDED'
 
+export interface LoanHistory {
+  has_prior_applications: boolean
+  has_prior_loan: boolean
+  prior_applications_count: number
+  prior_approved_loans_count: number
+  total_loans_held: number
+}
+
 export interface Application {
   id: string
+  applicant_id?: string
   status: ApplicationStatus
   data_version: number
   created_at: string
   data: Record<string, unknown>
   feature_schema_version: string
   note?: string
+  loan_history?: LoanHistory
   model_assessment?: {
     probability: number
     predicted_class: number
@@ -40,6 +50,36 @@ export interface Application {
     rationale: string
     recorded_at: string
   } | null
+}
+
+export interface AdminApplicationItem {
+  id: string
+  applicant_id: string
+  applicant_ref: string
+  status: ApplicationStatus
+  data_version: number
+  created_at: string
+  loan_type: string
+  amt_credit: number
+  loans_held: number
+  total_applications: number
+  decision: 'APPROVED' | 'DECLINED' | 'REFERRED' | null
+}
+
+export interface AdminApplicationDetail {
+  id: string
+  applicant_id: string
+  applicant_ref: string
+  status: ApplicationStatus
+  data_version: number
+  created_at: string
+  data: Record<string, unknown>
+  feature_schema_version: string
+  decision: 'APPROVED' | 'DECLINED' | 'REFERRED' | null
+  rationale: string | null
+  loans_held: number
+  total_applications: number
+  has_prior_loan: boolean
 }
 
 export interface PolicyCheckItem {

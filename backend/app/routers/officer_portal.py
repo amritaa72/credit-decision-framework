@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..db import get_db
 from ..deps import CurrentUser, require_roles
+from ..loan_history import get_loan_history
 from ..state_machine import Actor, IllegalTransition, apply_transition
 
 router = APIRouter(prefix="/officer", tags=["officer"])
@@ -90,28 +91,7 @@ def _get_app(db: Session, aid: uuid.UUID) -> dict:
     if not r:
         raise HTTPException(404, "Application not found")
     applicant_id = r[5]
-    prior_apps = db.execute(
-        text("SELECT count(*) FROM applications WHERE applicant_id=:u AND id<>:a"),
-        {"u": applicant_id, "a": aid},
-    ).scalar() or 0
-    prior_loans = db.execute(
-        text("""
-            SELECT count(*)
-            FROM outcomes o
-            JOIN applications a ON a.id = o.application_id
-            WHERE a.applicant_id = :u AND a.id <> :a AND o.decision = 'APPROVED'
-        """),
-        {"u": applicant_id, "a": aid},
-    ).scalar() or 0
-    total_loans = db.execute(
-        text("""
-            SELECT count(*)
-            FROM outcomes o
-            JOIN applications a ON a.id = o.application_id
-            WHERE a.applicant_id = :u AND o.decision = 'APPROVED'
-        """),
-        {"u": applicant_id},
-    ).scalar() or 0
+    lh = get_loan_history(db, applicant_id, exclude_app_id=aid)
     return {
         "id": str(r[0]),
         "status": r[1],
@@ -121,11 +101,11 @@ def _get_app(db: Session, aid: uuid.UUID) -> dict:
         "applicant_id": str(applicant_id),
         "applicant_ref": str(applicant_id)[:8],
         "loan_history": {
-            "has_prior_applications": prior_apps > 0,
-            "has_prior_loan": prior_loans > 0,
-            "prior_applications_count": int(prior_apps),
-            "prior_approved_loans_count": int(prior_loans),
-            "total_loans_held": int(total_loans),
+            "has_prior_applications": lh["has_prior_applications"],
+            "has_prior_loan": lh["has_prior_loan"],
+            "prior_applications_count": lh["prior_applications_count"],
+            "prior_approved_loans_count": lh["prior_approved_loans_count"],
+            "total_loans_held": lh["total_loans_held"],
         },
     }
 
@@ -138,8 +118,8 @@ def queue(
     user: CurrentUser = Depends(officer_only),
     db: Session = Depends(get_db),
 ):
-    """Return applications awaiting human review (plus SUBMITTED when unfiltered)."""
-    states = [status] if status else [*_QUEUE_STATES, "SUBMITTED"]
+    """Return applications awaiting human review (plus in-progress and SUBMITTED when unfiltered)."""
+    states = [status] if status else [*_QUEUE_STATES, "HUMAN_REVIEW_IN_PROGRESS", "SUBMITTED"]
     rows = db.execute(
         text("""
             SELECT id, status, created_at, current_version_no, updated_at, applicant_id

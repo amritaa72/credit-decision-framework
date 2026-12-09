@@ -200,14 +200,14 @@ export default function OfficerQueue() {
                 }`}
               >
                 <p className={`text-xs font-medium uppercase ${verFilter === 'all' ? 'text-blue-100' : 'text-slate-500'}`}>
-                  All Versions
+                  All Policy Eras
                 </p>
                 <p className="text-2xl font-bold mt-1">{queue.length}</p>
               </button>
               {([
-                { ver: 1 as const, label: 'Version 1', count: v1Count },
-                { ver: 2 as const, label: 'Version 2', count: v2Count },
-                { ver: 3 as const, label: 'Version 3', count: v3Count },
+                { ver: 1 as const, label: 'Policy v1', count: v1Count },
+                { ver: 2 as const, label: 'Policy v2', count: v2Count },
+                { ver: 3 as const, label: 'Policy v3', count: v3Count },
               ]).map(({ ver, label, count }) => (
                 <button
                   key={ver}

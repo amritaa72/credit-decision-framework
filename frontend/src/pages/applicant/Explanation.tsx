@@ -9,11 +9,12 @@ import { applicantApi } from '../../api/client'
 import { BankHeader } from '../../components/BankHeader'
 import { ExplanationCard } from '../../components/ExplanationCard'
 import { PolicyEvaluationCard } from '../../components/PolicyEvaluationCard'
-import type { DecisionChallenge, Explanation } from '../../types'
+import type { CounterfactualResponse, DecisionChallenge, Explanation } from '../../types'
 
 export default function ExplanationPage() {
   const { id } = useParams<{ id: string }>()
   const [exp, setExp] = useState<Explanation | null>(null)
+  const [cf, setCf] = useState<CounterfactualResponse | null>(null)
   const [challenges, setChallenges] = useState<DecisionChallenge[]>([])
   const [reason, setReason] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -30,6 +31,9 @@ export default function ExplanationPage() {
       })
     applicantApi.listChallenges(id)
       .then((r) => setChallenges(r.data))
+      .catch(() => {})
+    applicantApi.getCounterfactuals(id)
+      .then((r) => setCf(r.data))
       .catch(() => {})
   }, [id])
 
@@ -68,6 +72,44 @@ export default function ExplanationPage() {
         {!error && !exp && <p className="text-slate-500 text-sm">Loading explanation…</p>}
         {exp && <ExplanationCard explanation={exp} />}
         {exp?.policy_evaluation && <PolicyEvaluationCard evaluation={exp.policy_evaluation} />}
+
+        {cf?.available && cf.suggestions.length > 0 && (
+          <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3">
+            <div className="flex flex-wrap justify-between items-center gap-2">
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  What-If / Counterfactual Guidance
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Examples of actionable changes evaluated directly against the risk model (baseline risk{' '}
+                  {((cf.baseline_probability ?? 0) * 100).toFixed(1)}%, threshold{' '}
+                  {((cf.threshold ?? 0.12) * 100).toFixed(1)}%).
+                </p>
+              </div>
+            </div>
+            <div className="space-y-2">
+              {cf.suggestions.map((s) => (
+                <div
+                  key={s.scenario}
+                  className="flex flex-wrap justify-between items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs"
+                >
+                  <span className="font-medium text-slate-800">{s.scenario}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-emerald-700 font-semibold">
+                      → {(s.new_probability * 100).toFixed(1)}% ({(s.probability_delta * 100).toFixed(1)} pp)
+                    </span>
+                    {s.crosses_below_threshold && (
+                      <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold text-[11px]">
+                        Below Flag Threshold
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+            {cf.note && <p className="text-[11px] text-slate-400">{cf.note}</p>}
+          </div>
+        )}
 
         {/* Challenge AI Decision Panel */}
         {exp && (

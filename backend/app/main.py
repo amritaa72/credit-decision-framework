@@ -8,7 +8,7 @@ from sqlalchemy import text
 from .config import get_settings
 from .db import get_db
 from .routers import admin, applications, auth
-from .routers import applicant_portal, officer_portal, policies, system_pipeline
+from .routers import applicant_portal, monitoring, officer_portal, policies, system_pipeline
 
 log = logging.getLogger("cdf")
 _db_session = contextmanager(get_db)
@@ -61,9 +61,10 @@ app = FastAPI(title="Credit Decision Framework (prototype)", version="0.3.0",
               lifespan=lifespan,
               docs_url="/docs")  # TODO(Stage 6): disable interactive docs in production
 
-# Stage 1-4 routers (officer_portal supersedes Stage 1 officer.py)
+# Stage 1-5 routers (officer_portal supersedes Stage 1 officer.py)
 for r in (auth.router, applications.router, admin.router,
-          applicant_portal.router, officer_portal.router, policies.router, system_pipeline.router):
+          applicant_portal.router, officer_portal.router, policies.router,
+          monitoring.router, system_pipeline.router):
     app.include_router(r)
 
 

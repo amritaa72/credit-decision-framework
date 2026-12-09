@@ -82,6 +82,127 @@ export interface AdminApplicationDetail {
   has_prior_loan: boolean
 }
 
+export interface CounterfactualSuggestion {
+  scenario: string
+  new_probability: number
+  probability_delta: number
+  crosses_below_threshold: boolean
+}
+
+export interface CounterfactualResponse {
+  available: boolean
+  baseline_probability?: number
+  threshold?: number
+  currently_flagged_high_risk?: boolean
+  suggestions: CounterfactualSuggestion[]
+  note?: string
+  message?: string
+  prototype_disclaimer: string
+}
+
+export interface DecisionReconstruction {
+  application_id: string
+  applicant_ref: string
+  status: ApplicationStatus
+  policy_version: number
+  feature_schema_version: string
+  audit_events_for_application: number
+  audit_chain_valid: boolean
+  prediction: {
+    prediction_id: string
+    model_release_tag: string
+    artefact_sha256: string
+    recorded_probability: number
+    predicted_class: number
+    threshold_used: number
+    created_at: string
+  } | null
+  reconstruction: {
+    artifact_sha_verified: boolean | null
+    recomputed_probability: number | null
+    reproducible: boolean | null
+    note: string
+  }
+  human_review: {
+    assessment_id: string | null
+    assessment_recorded_at: string | null
+    outcome_id: string | null
+    decision: string | null
+    outcome_references_assessment: boolean
+  }
+}
+
+export interface DriftFeatureRow {
+  feature: string
+  n_baseline: number
+  n_current: number
+  baseline_mean: number | null
+  current_mean: number | null
+  psi: number
+  ks_stat: number
+  ks_p_value: number
+  status: 'OK' | 'WARN' | 'ALERT' | 'INSUFFICIENT_DATA'
+}
+
+export interface DriftReport {
+  simulated: boolean
+  scenario: string | null
+  baseline_source?: string
+  disclaimer?: string
+  thresholds: { psi_warn: number; psi_alert: number; ks_p_alert: number }
+  overall_status: 'OK' | 'WARN' | 'ALERT'
+  n_baseline_rows: number
+  n_current_rows: number
+  features: DriftFeatureRow[]
+  score_drift: {
+    n_baseline: number
+    n_current: number
+    baseline_mean: number
+    current_mean: number
+    psi: number
+    ks_stat: number
+    ks_p_value: number
+    status: 'OK' | 'WARN' | 'ALERT'
+  } | null
+  alerts: Array<{ severity: string; metric: string; message: string }>
+}
+
+export interface MonitoringSummary {
+  drift: DriftReport
+  fairness_report: Record<string, unknown> | null
+  experiments: {
+    dataset?: { n_train: number; n_val: number; n_test: number }
+    data_minimisation?: Array<{
+      variant: string
+      feature_count: number
+      roc_auc?: number | null
+      pr_auc?: number | null
+      brier_score?: number | null
+      recall?: number | null
+      fpr?: number | null
+      note?: string
+    }>
+    fairness_mitigation?: {
+      method: string
+      before: Record<string, number>
+      after: Record<string, number>
+    }
+    explanation_stability?: {
+      n_samples: number
+      perturbation_pct: number
+      mean_cosine_similarity: number | null
+      min_cosine_similarity: number | null
+      mean_top3_rank_overlap: number | null
+    }
+  } | null
+  live_portfolio: {
+    total_applications: number
+    scored_applications: number
+    outcomes: Record<string, number>
+    challenges: Record<string, number>
+  }
+}
+
 export interface PolicyCheckItem {
   rule_id: string
   title: string

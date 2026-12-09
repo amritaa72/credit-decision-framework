@@ -70,8 +70,8 @@ export default function Login() {
 
               <div className="pt-4 space-y-3 text-sm text-blue-50">
                 <div className="border-l-2 border-[#ED1C24] pl-3">
-                  <p className="font-semibold text-white">Versioned Applications</p>
-                  <p className="text-xs text-blue-100/90">Every submission and amendment is preserved as an immutable record.</p>
+                  <p className="font-semibold text-white">Immutable Applications</p>
+                  <p className="text-xs text-blue-100/90">Every submission and decision is preserved as a tamper-evident audit record.</p>
                 </div>
                 <div className="border-l-2 border-blue-300/60 pl-3">
                   <p className="font-semibold text-white">Explainable Risk Estimates</p>

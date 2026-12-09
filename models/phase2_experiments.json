@@ -1,0 +1,88 @@
+{
+  "dataset": {
+    "n_train": 184506,
+    "n_val": 61502,
+    "n_test": 61503
+  },
+  "data_minimisation": [
+    {
+      "variant": "Benchmark (30 fields, incl. EXT_SOURCE)",
+      "feature_count": 30,
+      "roc_auc": 0.7516,
+      "pr_auc": 0.2304,
+      "brier_score": 0.0681,
+      "note": "Excluded from production inference due to undocumented EXT_SOURCE provenance (D02)."
+    },
+    {
+      "variant": "Operational (27 fields, no protected/EXT)",
+      "feature_count": 27,
+      "roc_auc": 0.6824,
+      "pr_auc": 0.1644,
+      "brier_score": 0.0714,
+      "recall": 0.3698,
+      "fpr": 0.1526,
+      "threshold": 0.1189
+    },
+    {
+      "variant": "Minimised (Top-9 L10 fields only)",
+      "feature_count": 9,
+      "selected_fields": [
+        "DAYS_EMPLOYED",
+        "REGION_RATING_CLIENT",
+        "OCCUPATION_TYPE",
+        "ORGANIZATION_TYPE",
+        "FLAG_OWN_CAR",
+        "NAME_EDUCATION_TYPE",
+        "FLAG_WORK_PHONE",
+        "DAYS_ID_PUBLISH",
+        "CREDIT_GOODS_RATIO"
+      ],
+      "roc_auc": 0.6638,
+      "pr_auc": 0.1491,
+      "brier_score": 0.072,
+      "recall": 0.463,
+      "fpr": 0.2388,
+      "threshold": 0.1076
+    }
+  ],
+  "fairness_mitigation": {
+    "method": "Kamiran-Calders (CODE_GENDER, TARGET) sample reweighting in training only (0 protected features at inference)",
+    "before": {
+      "roc_auc": 0.6824,
+      "pr_auc": 0.1644,
+      "threshold": 0.1189,
+      "recall": 0.3698,
+      "selection_rate_M": 0.2253,
+      "selection_rate_F": 0.1416,
+      "disparate_impact_M_F": 0.6285,
+      "fpr_M": 0.2013,
+      "fpr_F": 0.1283,
+      "fpr_gap": 0.073,
+      "fnr_M": 0.5632,
+      "fnr_F": 0.6805,
+      "fnr_gap": 0.1173
+    },
+    "after": {
+      "roc_auc": 0.6776,
+      "pr_auc": 0.1648,
+      "threshold": 0.1183,
+      "recall": 0.4,
+      "selection_rate_M": 0.218,
+      "selection_rate_F": 0.1844,
+      "disparate_impact_M_F": 0.8459,
+      "fpr_M": 0.1925,
+      "fpr_F": 0.1706,
+      "fpr_gap": 0.0219,
+      "fnr_M": 0.5575,
+      "fnr_F": 0.6319,
+      "fnr_gap": 0.0744
+    }
+  },
+  "explanation_stability": {
+    "n_samples": 20,
+    "perturbation_pct": 0.02,
+    "mean_cosine_similarity": 0.8888,
+    "min_cosine_similarity": 0.1056,
+    "mean_top3_rank_overlap": 0.9333
+  }
+}

@@ -74,6 +74,8 @@ export const applicantApi = {
 
   getExplanation: (id: string) => apiClient.get(`/applications/${id}/explanation`),
 
+  getCounterfactuals: (id: string) => apiClient.get(`/applications/${id}/counterfactuals`),
+
   submitChallenge: (id: string, challengeReason: string) =>
     apiClient.post(`/applications/${id}/challenge`, { challenge_reason: challengeReason }),
 
@@ -140,6 +142,14 @@ export const adminApi = {
   listApplications: () => apiClient.get('/admin/applications'),
 
   getApplication: (appId: string) => apiClient.get(`/admin/applications/${appId}`),
+
+  reconstructApplication: (appId: string) => apiClient.get(`/admin/applications/${appId}/reconstruct`),
+}
+
+export const monitoringApi = {
+  getSummary: () => apiClient.get('/monitoring/summary'),
+  simulateDrift: (scenario: 'macro_stress' | 'income_drop') =>
+    apiClient.post('/monitoring/simulate-drift', { scenario }),
 }
 
 export const policyApi = {

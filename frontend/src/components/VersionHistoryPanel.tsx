@@ -26,9 +26,9 @@ export function VersionHistoryPanel({ versions }: Props) {
     <div className="bg-white rounded-lg border p-5 shadow-sm space-y-3">
       <div className="flex justify-between items-center">
         <h2 className="text-base font-semibold text-gray-800">
-          Application Version History ({versions.length})
+          Policy / System Record History ({versions.length})
         </h2>
-        <span className="text-xs text-gray-400">Append-only immutable versions</span>
+        <span className="text-xs text-gray-400">Append-only immutable audit snapshots</span>
       </div>
 
       <div className="space-y-2.5">

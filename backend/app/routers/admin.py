@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..db import get_db
 from ..deps import CurrentUser, require_roles
+from ..loan_history import get_loan_history
 from ..schemas import AdminCreateUserIn
 from ..security import hash_password
 
@@ -135,19 +136,7 @@ def get_application_for_admin(
     if not r:
         raise HTTPException(404, "Application not found")
     applicant_id = r[1]
-    loans_held = db.execute(
-        text("""
-            SELECT count(*)
-            FROM outcomes o
-            JOIN applications a ON a.id = o.application_id
-            WHERE a.applicant_id = :u AND o.decision = 'APPROVED'
-        """),
-        {"u": applicant_id},
-    ).scalar() or 0
-    total_apps = db.execute(
-        text("SELECT count(*) FROM applications WHERE applicant_id = :u"),
-        {"u": applicant_id},
-    ).scalar() or 0
+    lh = get_loan_history(db, applicant_id)
     return {
         "id": str(r[0]),
         "applicant_id": str(applicant_id),
@@ -159,9 +148,151 @@ def get_application_for_admin(
         "feature_schema_version": r[6],
         "decision": r[7],
         "rationale": r[8],
-        "loans_held": int(loans_held),
-        "total_applications": int(total_apps),
-        "has_prior_loan": int(loans_held) > 0,
+        "loans_held": lh["total_loans_held"],
+        "total_applications": lh["total_applications"],
+        "has_prior_loan": lh["total_loans_held"] > 0,
+    }
+
+
+@router.get("/applications/{app_id}/reconstruct")
+def reconstruct_application_decision(
+    app_id: str,
+    admin: CurrentUser = Depends(admin_only),
+    db: Session = Depends(get_db),
+):
+    """Decision reconstruction: verify stored inputs, prediction, SHA-256 artifact & audit chain."""
+    try:
+        aid = uuid.UUID(app_id)
+    except ValueError:
+        raise HTTPException(404, "Application not found")
+
+    app_row = db.execute(
+        text("""
+            SELECT a.id, a.applicant_id, a.status, a.current_version_no, a.created_at,
+                   v.data, v.feature_schema_version
+            FROM applications a
+            JOIN application_data_versions v
+              ON v.application_id = a.id AND v.version_no = a.current_version_no
+            WHERE a.id = :i
+        """),
+        {"i": aid},
+    ).first()
+    if not app_row:
+        raise HTTPException(404, "Application not found")
+
+    pred_row = db.execute(
+        text("""
+            SELECT p.id, p.probability, p.predicted_class, p.threshold_used, p.created_at,
+                   mr.version_tag, mr.artefact_path, mr.artefact_sha256, p.model_release_id
+            FROM model_predictions p
+            JOIN model_releases mr ON mr.id = p.model_release_id
+            WHERE p.application_id = :i
+            ORDER BY p.created_at DESC
+            LIMIT 1
+        """),
+        {"i": aid},
+    ).first()
+
+    assess_row = db.execute(
+        text("""
+            SELECT id, assessment_text, submitted_at
+            FROM officer_assessments
+            WHERE application_id = :i
+            ORDER BY submitted_at DESC
+            LIMIT 1
+        """),
+        {"i": aid},
+    ).first()
+
+    outcome_row = db.execute(
+        text("""
+            SELECT id, decision, rationale, officer_assessment_id, recorded_at
+            FROM outcomes
+            WHERE application_id = :i
+            LIMIT 1
+        """),
+        {"i": aid},
+    ).first()
+
+    audit_count = (
+        db.execute(
+            text("SELECT count(*) FROM audit_events WHERE entity_id = :i"),
+            {"i": aid},
+        ).scalar()
+        or 0
+    )
+    audit_chain = audit.verify(db)
+
+    recomputed_prob = None
+    reproducible = None
+    artifact_sha_ok = None
+    replay_note = "No prediction record stored for this application."
+
+    if pred_row:
+        repo_root = Path(__file__).resolve().parents[3]
+        if str(repo_root) not in sys.path:
+            sys.path.insert(0, str(repo_root))
+        import hashlib
+        import joblib
+        from ml.predict.service import _build_input_df
+
+        art_path = Path(pred_row[6])
+        if not art_path.is_absolute() and not art_path.exists():
+            art_path = repo_root / art_path
+        if art_path.exists():
+            actual_sha = hashlib.sha256(art_path.read_bytes()).hexdigest()
+            artifact_sha_ok = actual_sha == pred_row[7]
+            if artifact_sha_ok:
+                pipe = joblib.load(art_path)
+                recomputed_prob = float(pipe.predict_proba(_build_input_df(app_row[5]))[:, 1][0])
+                delta = abs(recomputed_prob - float(pred_row[1]))
+                reproducible = delta < 1e-6
+                replay_note = (
+                    f"Re-executed {pred_row[5]} (SHA-256 verified): "
+                    f"recorded={float(pred_row[1]):.6f}, recomputed={recomputed_prob:.6f}, delta={delta:.2e}"
+                )
+            else:
+                reproducible = False
+                replay_note = "Artifact SHA-256 mismatch against recorded release."
+        else:
+            replay_note = f"Recorded artifact not on disk ({pred_row[6]})."
+
+    return {
+        "application_id": str(app_row[0]),
+        "applicant_ref": str(app_row[1])[:8],
+        "status": app_row[2],
+        "policy_version": app_row[3],
+        "feature_schema_version": app_row[6],
+        "audit_events_for_application": int(audit_count),
+        "audit_chain_valid": bool(audit_chain.get("ok")),
+        "prediction": (
+            {
+                "prediction_id": str(pred_row[0]),
+                "model_release_tag": pred_row[5],
+                "artefact_sha256": pred_row[7],
+                "recorded_probability": float(pred_row[1]),
+                "predicted_class": int(pred_row[2]),
+                "threshold_used": float(pred_row[3]),
+                "created_at": pred_row[4].isoformat(),
+            }
+            if pred_row
+            else None
+        ),
+        "reconstruction": {
+            "artifact_sha_verified": artifact_sha_ok,
+            "recomputed_probability": round(recomputed_prob, 6) if recomputed_prob is not None else None,
+            "reproducible": reproducible,
+            "note": replay_note,
+        },
+        "human_review": {
+            "assessment_id": str(assess_row[0]) if assess_row else None,
+            "assessment_recorded_at": assess_row[2].isoformat() if assess_row else None,
+            "outcome_id": str(outcome_row[0]) if outcome_row else None,
+            "decision": outcome_row[1] if outcome_row else None,
+            "outcome_references_assessment": bool(
+                outcome_row and assess_row and outcome_row[3] == assess_row[0]
+            ),
+        },
     }
 
 

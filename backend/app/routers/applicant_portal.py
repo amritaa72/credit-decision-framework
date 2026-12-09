@@ -163,6 +163,82 @@ def get_explanation(
     }
 
 
+@router.get("/applications/{app_id}/counterfactuals")
+def get_counterfactuals(
+    app_id: str,
+    user: CurrentUser = Depends(applicant_only),
+    db: Session = Depends(get_db),
+):
+    """Return actionable what-if risk scenarios from the approved operational model."""
+    import sys
+    from pathlib import Path
+
+    aid = _uuid(app_id)
+    app_row = db.execute(
+        text("SELECT status FROM applications WHERE id=:i AND applicant_id=:u"),
+        {"i": aid, "u": user.id},
+    ).first()
+    if not app_row:
+        raise HTTPException(404, "Application not found")
+    if app_row[0] not in _EXPLAINED_STATES:
+        raise HTTPException(404, "Counterfactual guidance not yet available")
+
+    row = db.execute(
+        text("""
+            SELECT v.data, p.probability, p.threshold_used
+            FROM applications a
+            JOIN application_data_versions v
+              ON v.application_id=a.id AND v.version_no=a.current_version_no
+            LEFT JOIN model_predictions p ON p.application_id=a.id
+            WHERE a.id=:a
+            ORDER BY p.created_at DESC
+            LIMIT 1
+        """),
+        {"a": aid},
+    ).first()
+    if not row or row[1] is None:
+        return {"available": False, "suggestions": [], "prototype_disclaimer": PROTOTYPE_NOTE}
+
+    repo_root = str(Path(__file__).resolve().parents[3])
+    if repo_root not in sys.path:
+        sys.path.insert(0, repo_root)
+
+    try:
+        from ml.explain.counterfactual import generate_counterfactuals
+        from ml.registry.registry import load_approved_model
+
+        pipeline, _ = load_approved_model(db)
+        cf = generate_counterfactuals(
+            pipeline,
+            row[0],
+            threshold=float(row[2] or 0.12),
+            baseline_probability=float(row[1]),
+        )
+    except Exception:
+        return {
+            "available": False,
+            "suggestions": [],
+            "message": "Approved model artifact is unavailable for counterfactual evaluation.",
+            "prototype_disclaimer": PROTOTYPE_NOTE,
+        }
+
+    audit.record(
+        db,
+        actor_id=user.id,
+        actor_role="applicant",
+        action="counterfactuals.viewed",
+        entity_type="application",
+        entity_id=aid,
+        payload={"count": len(cf["suggestions"])},
+    )
+    db.commit()
+    return {
+        "available": True,
+        **cf,
+        "prototype_disclaimer": PROTOTYPE_NOTE,
+    }
+
+
 # ── Notifications ─────────────────────────────────────────────────────────────
 
 @router.get("/me/notifications")

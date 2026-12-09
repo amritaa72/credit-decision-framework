@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..db import get_db
 from ..deps import CurrentUser, require_roles
+from ..loan_history import get_loan_history
 from ..schemas import ApplicationData, FEATURE_SCHEMA_VERSION
 from ..state_machine import Actor, IllegalTransition, apply_transition
 
@@ -32,34 +33,13 @@ def _out(r, db: Session | None = None):
     }
     if db is not None:
         applicant_id = r[6]
-        prior_apps = db.execute(
-            text("SELECT count(*) FROM applications WHERE applicant_id=:u AND id<>:a"),
-            {"u": applicant_id, "a": r[0]},
-        ).scalar() or 0
-        prior_loans = db.execute(
-            text("""
-                SELECT count(*)
-                FROM outcomes o
-                JOIN applications a ON a.id = o.application_id
-                WHERE a.applicant_id = :u AND a.id <> :a AND o.decision = 'APPROVED'
-            """),
-            {"u": applicant_id, "a": r[0]},
-        ).scalar() or 0
-        total_loans = db.execute(
-            text("""
-                SELECT count(*)
-                FROM outcomes o
-                JOIN applications a ON a.id = o.application_id
-                WHERE a.applicant_id = :u AND o.decision = 'APPROVED'
-            """),
-            {"u": applicant_id},
-        ).scalar() or 0
+        lh = get_loan_history(db, applicant_id, exclude_app_id=r[0])
         out["loan_history"] = {
-            "has_prior_applications": prior_apps > 0,
-            "has_prior_loan": prior_loans > 0,
-            "prior_applications_count": int(prior_apps),
-            "prior_approved_loans_count": int(prior_loans),
-            "total_loans_held": int(total_loans),
+            "has_prior_applications": lh["has_prior_applications"],
+            "has_prior_loan": lh["has_prior_loan"],
+            "prior_applications_count": lh["prior_applications_count"],
+            "prior_approved_loans_count": lh["prior_approved_loans_count"],
+            "total_loans_held": lh["total_loans_held"],
         }
         pred = db.execute(
             text("""
@@ -113,7 +93,7 @@ def create(data: ApplicationData, idempotency_key: str | None = Header(default=N
         r = db.execute(text(f"SELECT {_COLS} {_JOIN} WHERE a.applicant_id=:u AND a.idempotency_key=:k"),
                        {"u": user.id, "k": idempotency_key}).first()
         if r:
-            return _out(r)
+            return _out(r, db)
     try:
         aid = db.execute(text("INSERT INTO applications(applicant_id,status,idempotency_key) "
                               "VALUES(:u,'DRAFT',:k) RETURNING id"), {"u": user.id, "k": idempotency_key}).scalar()
@@ -130,9 +110,9 @@ def create(data: ApplicationData, idempotency_key: str | None = Header(default=N
         r = db.execute(text(f"SELECT {_COLS} {_JOIN} WHERE a.applicant_id=:u AND a.idempotency_key=:k"),
                        {"u": user.id, "k": idempotency_key}).first()
         if r:
-            return _out(r)
+            return _out(r, db)
         raise
-    return _out(_own(db, aid, user))
+    return _out(_own(db, aid, user), db)
 
 
 @router.get("")
@@ -198,7 +178,7 @@ def submit(app_id: str, user: CurrentUser = Depends(applicant_only), db: Session
     except IllegalTransition as e:
         db.rollback()
         raise HTTPException(409, str(e))
-    return _out(_own(db, aid, user))
+    return _out(_own(db, aid, user), db)
 
 
 def _uuid(v: str):

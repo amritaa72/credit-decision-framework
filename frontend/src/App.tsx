@@ -24,6 +24,7 @@ import Notifications from './pages/applicant/Notifications'
 import OfficerQueue from './pages/officer/Queue'
 import ApplicationReview from './pages/officer/ApplicationReview'
 import Governance from './pages/admin/Governance'
+import Monitoring from './pages/Monitoring'
 import Policies from './pages/Policies'
 
 function RootRedirect() {
@@ -81,7 +82,11 @@ export default function App() {
               element={<ProtectedRoute requiredRole="admin"><Governance /></ProtectedRoute>}
             />
 
-            {/* Shared Officer / Admin Periodic Policy Archive */}
+            {/* Shared Officer / Admin Monitoring & Periodic Policy Archive */}
+            <Route
+              path="/monitoring"
+              element={<ProtectedRoute allowedRoles={['officer', 'admin']}><Monitoring /></ProtectedRoute>}
+            />
             <Route
               path="/policies"
               element={<ProtectedRoute allowedRoles={['officer', 'admin']}><Policies /></ProtectedRoute>}

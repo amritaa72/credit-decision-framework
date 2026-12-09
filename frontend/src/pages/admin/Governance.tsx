@@ -6,13 +6,20 @@ import { useEffect, useState } from 'react'
 import { adminApi } from '../../api/client'
 import { BankHeader } from '../../components/BankHeader'
 import { StatusBadge } from '../../components/StatusBadge'
-import type { AdminApplicationDetail, AdminApplicationItem, RollbackProposal } from '../../types'
+import type {
+  AdminApplicationDetail,
+  AdminApplicationItem,
+  DecisionReconstruction,
+  RollbackProposal,
+} from '../../types'
 
 export default function Governance() {
   const [tab, setTab] = useState<'applications' | 'rollbacks'>('applications')
   const [proposals, setProposals] = useState<RollbackProposal[]>([])
   const [apps, setApps] = useState<AdminApplicationItem[]>([])
   const [selectedApp, setSelectedApp] = useState<AdminApplicationDetail | null>(null)
+  const [reconstruction, setReconstruction] = useState<DecisionReconstruction | null>(null)
+  const [reconstructing, setReconstructing] = useState(false)
   const [loadingApp, setLoadingApp] = useState(false)
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
@@ -39,6 +46,7 @@ export default function Governance() {
   async function openApplication(appId: string) {
     setLoadingApp(true)
     setError(null)
+    setReconstruction(null)
     try {
       const r = await adminApi.getApplication(appId)
       setSelectedApp(r.data)
@@ -46,6 +54,19 @@ export default function Governance() {
       setError('Failed to load application detail.')
     } finally {
       setLoadingApp(false)
+    }
+  }
+
+  async function runReconstruction(appId: string) {
+    setReconstructing(true)
+    setError(null)
+    try {
+      const r = await adminApi.reconstructApplication(appId)
+      setReconstruction(r.data)
+    } catch {
+      setError('Could not reconstruct decision.')
+    } finally {
+      setReconstructing(false)
     }
   }
 
@@ -200,6 +221,45 @@ export default function Governance() {
                   <p className="text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded p-3">
                     <strong>Decision Rationale:</strong> {selectedApp.rationale}
                   </p>
+                )}
+
+                <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-xs text-slate-500">
+                    Verify stored inputs, model artifact SHA-256, audit chain &amp; reproducibility:
+                  </span>
+                  <button
+                    type="button"
+                    disabled={reconstructing}
+                    onClick={() => runReconstruction(selectedApp.id)}
+                    className="border border-[#004C8F] text-[#004C8F] px-3.5 py-1.5 rounded-md text-xs font-semibold hover:bg-blue-50 disabled:opacity-50"
+                  >
+                    {reconstructing ? 'Verifying…' : 'Reconstruct & Verify Decision'}
+                  </button>
+                </div>
+
+                {reconstruction && (
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs space-y-2">
+                    <div className="flex flex-wrap justify-between items-center gap-2">
+                      <span className="font-bold text-slate-800">Decision Reconstruction Proof</span>
+                      <span
+                        className={`px-2 py-0.5 rounded font-semibold ${
+                          reconstruction.audit_chain_valid && reconstruction.reconstruction.reproducible !== false
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        Audit Chain: {reconstruction.audit_chain_valid ? 'VALID' : 'CHECK'} ·{' '}
+                        {reconstruction.audit_events_for_application} event(s)
+                      </span>
+                    </div>
+                    <p className="text-slate-700">{reconstruction.reconstruction.note}</p>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 font-mono text-[11px] text-slate-600">
+                      <div>Release: {reconstruction.prediction?.model_release_tag ?? 'N/A'}</div>
+                      <div>Recorded Prob: {reconstruction.prediction ? `${(reconstruction.prediction.recorded_probability * 100).toFixed(2)}%` : 'N/A'}</div>
+                      <div>Recomputed: {reconstruction.reconstruction.recomputed_probability !== null ? `${(reconstruction.reconstruction.recomputed_probability * 100).toFixed(2)}%` : 'N/A'}</div>
+                      <div>Outcome ↔ Assess FK: {reconstruction.human_review.outcome_references_assessment ? 'Verified' : 'Pending'}</div>
+                    </div>
+                  </div>
                 )}
               </div>
             )}

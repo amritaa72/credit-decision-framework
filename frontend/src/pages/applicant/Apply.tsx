@@ -6,11 +6,12 @@
  * Binary flags display Yes/No while submitting schema-compliant values (1/0 or Y/N).
  * Years employed / ID age convert automatically to negative days expected by the model.
  */
-import { useState, useId } from 'react'
+import { useEffect, useState, useId } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { applicantApi } from '../../api/client'
 import { BankHeader } from '../../components/BankHeader'
+import type { Application } from '../../types'
 
 type SelectOption = { value: string; label: string }
 
@@ -262,6 +263,19 @@ export default function Apply() {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const [priorAppsCount, setPriorAppsCount] = useState(0)
+  const [priorLoansCount, setPriorLoansCount] = useState(0)
+
+  useEffect(() => {
+    applicantApi.listApplications()
+      .then((r) => {
+        const list = (r.data ?? []) as Application[]
+        setPriorAppsCount(list.length)
+        const approved = list.filter((a) => a.outcome?.decision === 'APPROVED').length
+        setPriorLoansCount(approved)
+      })
+      .catch(() => {})
+  }, [])
 
   function validate(): boolean {
     const errs: Record<string, string> = {}
@@ -285,8 +299,7 @@ export default function Apply() {
     setErrors((e) => ({ ...e, [name]: '' }))
   }
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault()
+  async function submitForm(submitImmediately: boolean) {
     if (!validate()) return
     setLoading(true)
     setSubmitError(null)
@@ -306,6 +319,9 @@ export default function Apply() {
 
     try {
       const r = await applicantApi.createApplication(payload, `apply-${uid}-${Date.now()}`)
+      if (submitImmediately) {
+        await applicantApi.submitApplication(r.data.id)
+      }
       navigate(`/applications/${r.data.id}`)
     } catch (err: unknown) {
       const raw = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
@@ -317,6 +333,11 @@ export default function Apply() {
     } finally {
       setLoading(false)
     }
+  }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault()
+    await submitForm(true)
   }
 
   return (
@@ -340,6 +361,16 @@ export default function Apply() {
           All fields correspond to the Home Credit operational feature schema (v1).
           Protected attributes (gender, age) are never collected.
         </div>
+
+        {(priorAppsCount > 0 || priorLoansCount > 0) && (
+          <div className="rounded-md bg-blue-50 border border-blue-200 p-3 text-sm text-[#004C8F]">
+            <strong>Returning Borrower Notice:</strong>{' '}
+            {priorLoansCount > 0
+              ? `You currently hold ${priorLoansCount} approved loan(s) across ${priorAppsCount} prior application(s). `
+              : `You have ${priorAppsCount} prior application(s) on record. `}
+            Applying here creates a separate loan application under a new ID and records your prior loan history.
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -403,13 +434,21 @@ export default function Apply() {
             </div>
           )}
 
-          <div className="pt-4 border-t border-slate-200 flex justify-end">
+          <div className="pt-4 border-t border-slate-200 flex flex-wrap justify-end gap-3">
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => submitForm(false)}
+              className="border border-[#004C8F] text-[#004C8F] px-5 py-2.5 rounded-md font-semibold text-sm hover:bg-blue-50 disabled:opacity-50 transition-colors"
+            >
+              Save as Draft
+            </button>
             <button
               type="submit"
               disabled={loading}
               className="bg-[#004C8F] text-white px-6 py-2.5 rounded-md font-semibold text-sm hover:bg-[#00386B] disabled:opacity-50 transition-colors"
             >
-              {loading ? 'Saving Draft…' : 'Save Draft & Continue →'}
+              {loading ? 'Submitting…' : 'Submit Application Now →'}
             </button>
           </div>
         </form>

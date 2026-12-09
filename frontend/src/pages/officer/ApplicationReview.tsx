@@ -21,6 +21,7 @@ import { PrototypeDisclaimer } from '../../components/PrototypeDisclaimer'
 import { OfficerShapChart } from '../../components/OfficerShapChart'
 import { ApplicantProfileCharts } from '../../components/ApplicantProfileCharts'
 import { VersionHistoryPanel } from '../../components/VersionHistoryPanel'
+import { formatFieldLabel, formatFieldValue } from '../../utils/fieldLabels'
 import type { ApplicationStatus, ApplicationVersion, ModelOutput, ModelReleaseItem } from '../../types'
 
 type Step = 'A' | 'B' | 'C' | 'D' | 'done'
@@ -298,13 +299,17 @@ export default function ApplicationReview() {
             <ApplicantProfileCharts data={app.data} />
             <div>
               <h2 className="text-sm font-semibold text-gray-700 mb-2">
-                Applicant Data (Current: v{app.data_version})
+                Applicant Data (Policy v{app.data_version})
               </h2>
-              <div className="rounded bg-gray-50 border p-4 text-xs font-mono overflow-auto max-h-60 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">
+              <div className="rounded bg-gray-50 border p-4 text-xs overflow-auto max-h-72 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5">
                 {Object.entries(app.data).map(([k, v]) => (
-                  <div key={k} className="flex justify-between gap-2 border-b border-gray-100 py-0.5">
-                    <span className="text-gray-500 truncate">{k}:</span>
-                    <span className="text-gray-800 font-semibold">{String(v)}</span>
+                  <div key={k} className="flex justify-between gap-2 border-b border-gray-100 py-1">
+                    <span className="text-gray-600 truncate" title={k}>
+                      {formatFieldLabel(k)}
+                    </span>
+                    <span className="text-gray-900 font-semibold font-mono text-right shrink-0">
+                      {formatFieldValue(k, v)}
+                    </span>
                   </div>
                 ))}
               </div>

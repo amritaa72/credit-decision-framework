@@ -79,6 +79,9 @@ export function BankHeader({ unreadCount = 0 }: Props) {
                 <Link to="/officer" className="text-blue-100 hover:text-white font-medium">
                   Review Queue
                 </Link>
+                <Link to="/monitoring" className="text-blue-100 hover:text-white font-medium">
+                  Monitoring
+                </Link>
                 <Link to="/policies" className="text-blue-100 hover:text-white font-medium">
                   Policy Archive
                 </Link>
@@ -87,7 +90,10 @@ export function BankHeader({ unreadCount = 0 }: Props) {
             {auth?.role === 'admin' && (
               <>
                 <Link to="/admin" className="text-blue-100 hover:text-white font-medium">
-                  Rollback Governance
+                  Admin &amp; Oversight
+                </Link>
+                <Link to="/monitoring" className="text-blue-100 hover:text-white font-medium">
+                  Monitoring
                 </Link>
                 <Link to="/policies" className="text-blue-100 hover:text-white font-medium">
                   Policy Archive

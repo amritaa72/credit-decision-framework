@@ -17,6 +17,7 @@ A version-aware, explainable, and auditable AI credit decision **prototype** bui
 | **Stage 3** | Applicant & Officer portals, two-step anti-bias review, background scoring worker, `hc-explain-v1` explanations, React + Vite UI (`test_stage3.py` — 10 tests) | Implemented & tested |
 | **Stage 4** | Customer decision challenges, code/policy provenance, Higher-Authority rollback governance with affected-customer re-assessment (`test_stage4.py` — 2 tests) | Implemented & tested |
 | **Stage 4b** | Periodic Banking Policy Registry, per-application policy rule evaluation, git change log, Admin Borrower Oversight, immutable submissions & prior-loan tracking | Implemented & tested |
+| **Stage 5** | Drift & fairness monitoring (`/monitoring`), PSI/KS alerts, controlled deployment drift simulation (`SIMULATED`), counterfactual guidance, before/after fairness mitigation, 9-field minimisation & SHAP stability experiments, decision reconstruction (`test_stage5_compliance.py` — 4 tests) | Implemented, run & tested |
 
 ---
 
@@ -46,10 +47,17 @@ A version-aware, explainable, and auditable AI credit decision **prototype** bui
 ### 5. ML Pipeline & Honest Model Metrics (Stage 2 Run, 2026-11-30)
 - **Operational Schema (`ml/schemas/operational_v1.json`):** Home Credit operational inputs with **excluded protected/undocumented fields** (`CODE_GENDER`, `DAYS_BIRTH`, `EXT_SOURCE_1/2/3`, pre-derived ratios) enforced at the API layer via `extra='forbid'`.
 - **Derived Features (`ml/features/derived.py`):** Computes `CREDIT_INCOME_RATIO`, `ANNUITY_INCOME_RATIO`, `CREDIT_GOODS_RATIO`, and maps the Home Credit `DAYS_EMPLOYED = 365243` sentinel to `None`.
-- **Operational Model (27 fields, no `EXT_SOURCE`):** **ROC-AUC `0.6824`** · **PR-AUC `0.1644`** · Recall `36.7%` · FPR `15.0%`.
+- **Operational Model (27 fields, no `EXT_SOURCE`):** **ROC-AUC `0.6824`** · **PR-AUC `0.1644`** · Brier `0.0714`.
+- **Minimised Model (Top-9 `L10` fields):** **ROC-AUC `0.6638`** · **PR-AUC `0.1491`** · Brier `0.0720` (`python scripts/run_phase2_experiments.py` → `models/phase2_experiments.json`).
 - **`EXT_SOURCE` Benchmark (30 fields):** ROC-AUC `0.7516` · PR-AUC `0.2304` (excluded from operational inference due to undocumented provenance; see Decision `D02`).
-- **Fairness Diagnostics (`ml/fairness/report.py`):** Gender disparate impact ratio `0.628` · Age proxy leakage CV AUC `0.9152` (documented transparently in [`docs/stage2_report.md`](docs/stage2_report.md)).
-- **Applicant Explanations (`ml/explain/shap_explainer.py`):** Uses `hc-explain-v1` plain-language narratives for applicants (raw SHAP coefficients and probabilities are never exposed to applicants).
+- **Before vs. After Fairness Mitigation (Kamiran-Calders `(CODE_GENDER, TARGET)` sample reweighting in training, 0 protected fields at inference):** Gender Disparate Impact Ratio improved from `0.6285` → **`0.8459`**, FPR gap reduced `0.0730` → **`0.0219`**, FNR gap reduced `0.1173` → **`0.0744`** (with ROC-AUC `0.6824` → `0.6776`, PR-AUC `0.1644` → `0.1648`).
+- **SHAP Explanation Stability (`n=20`, ±2% numeric perturbation):** Mean cosine similarity **`0.8888`**, Top-3 factor rank overlap **`93.3%`**.
+- **Applicant Explanations & Counterfactuals (`ml/explain/shap_explainer.py`, `ml/explain/counterfactual.py`):** Uses `hc-explain-v1` plain-language narratives + optional model-computed What-If guidance for applicants (raw SHAP coefficients are never exposed to applicants).
+
+### 6. Continuous Drift Monitoring & Decision Reconstruction (Stage 5)
+- **Live Feature & Score Drift (`ml/monitoring/drift.py`, `GET /monitoring/summary`):** Computes Population Stability Index (PSI) and two-sample Kolmogorov-Smirnov tests against `models/operational/reference_stats.json` with threshold alerts (`WARN` PSI ≥ `0.10`, `ALERT` PSI ≥ `0.25` or KS `p < 0.05`).
+- **Deployment Drift Simulation (`POST /monitoring/simulate-drift`):** Injects controlled covariate shifts (`macro_stress` / `income_drop`, explicitly tagged `SIMULATED` per `L13`) to verify threshold alerts.
+- **Decision Reconstruction (`GET /admin/applications/{id}/reconstruct`):** Verifies stored inputs, artifact SHA-256, recomputes prediction probability (`|delta| < 1e-6`), checks outcome ↔ assessment linkage, and verifies the HMAC audit chain.
 
 ---
 
@@ -110,6 +118,7 @@ credit-decision-framework/
 | Officer | `/officer` | Review queue (`PENDING_HUMAN_REVIEW` / `PENDING_MANUAL_ASSESSMENT`) & charts |
 | Officer | `/officer/applications/:id` | Two-step anti-bias review with top-right Applicant ID & Loans Held |
 | Admin | `/admin` | Applications & Borrowers oversight (top-right ID + Loans Held) & Rollback Governance |
+| Officer / Admin | `/monitoring` | Live PSI/KS drift alerts, controlled `SIMULATED` drift testing, fairness mitigation, minimisation & stability metrics |
 | Officer / Admin | `/policies` | Periodic banking policy archive, rule diffs & git change log |
 
 ---
@@ -191,7 +200,8 @@ python -m pytest tests/ -v
 | `tests/test_stage2.py` | 19 | `DAYS_EMPLOYED` sentinel, derived ratios, checksum verification, version mismatch, no-leakage, SHAP failure/additivity |
 | `tests/test_stage3.py` | 10 | Access controls, two-step reveal (`T-S3-02`/`03`), immutability of assessments & submissions, prior-loan tracking |
 | `tests/test_stage4.py` | 2 | Challenge provenance, rollback escalation/execution, periodic policy archive & evaluation |
-| **Total** | **73** | **73 passed** against PostgreSQL 16 |
+| `tests/test_stage5_compliance.py` | 4 | Queue in-progress retention, `loan_history` on create/submit, PSI/KS drift alerts & simulation, counterfactuals & reconstruction |
+| **Total** | **77** | **77 passed** against PostgreSQL 16 |
 
 ---
 

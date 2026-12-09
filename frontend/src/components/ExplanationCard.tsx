@@ -1,5 +1,5 @@
 /**
- * ExplanationCard — renders hc-explain-v1 template text.
+ * ExplanationCard — renders hc-explain-v1 template text in dark-navy card.
  * Never exposes raw SHAP values to the applicant view.
  * Always includes PrototypeDisclaimer.
  */
@@ -11,14 +11,14 @@ export function ExplanationCard({ explanation }: { explanation: Explanation }) {
     <div className="space-y-4">
       <PrototypeDisclaimer />
       {explanation.explanation_available ? (
-        <div className="rounded-lg border border-gray-200 bg-white p-5 shadow-sm">
-          <h3 className="text-lg font-semibold text-gray-800 mb-3">
+        <div className="rounded-2xl border border-[#1B268E]/50 bg-[#0B102B] p-5 shadow-sm">
+          <h3 className="text-base font-bold text-[#F5F6FC] mb-3">
             Your Application Assessment
           </h3>
-          <pre className="whitespace-pre-wrap text-sm text-gray-700 font-mono bg-gray-50 rounded p-4 overflow-auto">
+          <pre className="whitespace-pre-wrap text-xs sm:text-sm text-[#F5F6FC] font-mono bg-[#050610] border border-[#1B268E]/40 rounded-xl p-4 overflow-auto">
             {explanation.explanation_text}
           </pre>
-          <p className="mt-3 text-xs text-gray-500">
+          <p className="mt-3 text-xs text-[#646BA2]">
             Template: {explanation.template_version} ·{' '}
             {explanation.created_at
               ? `Generated: ${new Date(explanation.created_at).toLocaleString()}`
@@ -26,11 +26,11 @@ export function ExplanationCard({ explanation }: { explanation: Explanation }) {
           </p>
         </div>
       ) : (
-        <div className="rounded-lg border border-orange-200 bg-orange-50 p-5">
-          <h3 className="text-base font-semibold text-orange-800 mb-2">
+        <div className="rounded-2xl border border-amber-600/40 bg-amber-950/40 p-5">
+          <h3 className="text-base font-semibold text-amber-200 mb-2">
             Explanation Not Available
           </h3>
-          <p className="text-sm text-orange-700">{explanation.message}</p>
+          <p className="text-sm text-amber-100/90">{explanation.message}</p>
         </div>
       )}
     </div>

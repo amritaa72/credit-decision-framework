@@ -1,10 +1,11 @@
 /**
- * Applicant Dashboard — HDFC-inspired credit application overview.
+ * Applicant Dashboard — NeuroBank dark-navy credit application overview.
  */
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Bell, CheckCircle2, Clock, FileText, Plus } from 'lucide-react'
 import { applicantApi } from '../../api/client'
-import { BankHeader } from '../../components/BankHeader'
+import { AppShell } from '../../components/AppShell'
 import { StatusBadge } from '../../components/StatusBadge'
 import type { Application } from '../../types'
 
@@ -30,52 +31,61 @@ export default function ApplicantDashboard() {
   const outcomeCount = apps.filter((a) => a.status === 'OUTCOME_RECORDED').length
 
   return (
-    <div className="min-h-screen bg-[#F4F6F9]">
-      <BankHeader unreadCount={unread} />
-
-      <main className="max-w-5xl mx-auto p-6 space-y-6">
+    <AppShell
+      title="My Credit Applications"
+      subtitle="Track decision lifecycle, read AI explanations, request corrections, or submit a new loan"
+      unreadCount={unread}
+    >
+      <div className="space-y-6">
         <div className="flex flex-wrap justify-between items-center gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">My Credit Applications</h1>
-            <p className="text-sm text-slate-500">
-              Track application status, manage versioned amendments, and view risk explanations.
-            </p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 flex-1">
+            <div className="bg-[#0B102B] rounded-2xl border border-[#1B268E]/50 p-4">
+              <div className="flex justify-between items-center text-[11px] font-semibold text-[#646BA2] uppercase">
+                <span>Total Applications</span>
+                <FileText size={14} className="text-[#3B5BFD]" />
+              </div>
+              <p className="text-2xl font-bold text-[#F5F6FC] mt-1">{apps.length}</p>
+            </div>
+            <div className="bg-[#0B102B] rounded-2xl border border-[#1B268E]/50 p-4">
+              <div className="flex justify-between items-center text-[11px] font-semibold text-[#646BA2] uppercase">
+                <span>In Review</span>
+                <Clock size={14} className="text-amber-400" />
+              </div>
+              <p className="text-2xl font-bold text-[#F5F6FC] mt-1">{inReviewCount}</p>
+            </div>
+            <div className="bg-[#0B102B] rounded-2xl border border-[#1B268E]/50 p-4">
+              <div className="flex justify-between items-center text-[11px] font-semibold text-[#646BA2] uppercase">
+                <span>Completed</span>
+                <CheckCircle2 size={14} className="text-emerald-400" />
+              </div>
+              <p className="text-2xl font-bold text-emerald-300 mt-1">{outcomeCount}</p>
+            </div>
+            <Link
+              to="/notifications"
+              className="bg-[#0B102B] rounded-2xl border border-[#1B268E]/50 p-4 hover:border-[#0D17E7] transition-colors"
+            >
+              <div className="flex justify-between items-center text-[11px] font-semibold text-[#646BA2] uppercase">
+                <span>Unread Alerts</span>
+                <Bell size={14} className="text-rose-400" />
+              </div>
+              <p className="text-2xl font-bold text-rose-300 mt-1">{unread}</p>
+            </Link>
           </div>
           <Link
             to="/apply"
-            className="bg-[#004C8F] text-white px-5 py-2.5 rounded-md text-sm font-semibold hover:bg-[#00386B] shadow-sm transition-colors"
+            className="inline-flex items-center gap-2 bg-gradient-to-r from-[#0D17E7] to-[#1B268E] text-white px-5 py-3 rounded-xl text-sm font-semibold hover:opacity-95 shadow-lg shadow-[#0D17E7]/25 shrink-0"
           >
-            + New Credit Application
+            <Plus size={16} /> New Credit Application
           </Link>
         </div>
 
-        {/* Summary KPI Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
-            <p className="text-xs font-medium text-slate-500 uppercase">Total Applications</p>
-            <p className="text-2xl font-bold text-[#004C8F] mt-1">{apps.length}</p>
-          </div>
-          <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
-            <p className="text-xs font-medium text-slate-500 uppercase">In Review</p>
-            <p className="text-2xl font-bold text-slate-800 mt-1">{inReviewCount}</p>
-          </div>
-          <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
-            <p className="text-xs font-medium text-slate-500 uppercase">Completed</p>
-            <p className="text-2xl font-bold text-emerald-700 mt-1">{outcomeCount}</p>
-          </div>
-          <Link to="/notifications" className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm hover:border-[#004C8F] transition-colors">
-            <p className="text-xs font-medium text-slate-500 uppercase">Unread Alerts</p>
-            <p className="text-2xl font-bold text-[#ED1C24] mt-1">{unread}</p>
-          </Link>
-        </div>
-
-        {loading && <p className="text-slate-500 text-sm">Loading applications…</p>}
-        {error && <p className="text-red-600 text-sm">{error}</p>}
+        {loading && <p className="text-[#B2B5CA] text-sm">Loading applications…</p>}
+        {error && <p className="text-rose-300 text-sm">{error}</p>}
 
         {!loading && apps.length === 0 && (
-          <div className="bg-white rounded-lg border border-slate-200 text-center py-14 px-6 shadow-sm">
-            <p className="text-slate-600 font-medium">No credit applications yet.</p>
-            <Link to="/apply" className="mt-3 inline-block text-[#004C8F] hover:underline text-sm font-semibold">
+          <div className="bg-[#0B102B] rounded-2xl border border-[#1B268E]/50 text-center py-14 px-6">
+            <p className="text-[#B2B5CA] font-medium">No credit applications yet.</p>
+            <Link to="/apply" className="mt-3 inline-block text-[#3B5BFD] hover:underline text-sm font-semibold">
               Submit your first application →
             </Link>
           </div>
@@ -85,47 +95,54 @@ export default function ApplicantDashboard() {
           {apps.map((app) => (
             <div
               key={app.id}
-              className="bg-white rounded-lg border border-slate-200 p-5 flex flex-wrap justify-between items-center gap-4 shadow-sm hover:border-[#004C8F]/50 transition-colors"
+              className="bg-[#0B102B] rounded-2xl border border-[#1B268E]/50 p-5 flex flex-wrap justify-between items-center gap-4 hover:border-[#3B5BFD] transition-colors"
             >
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-mono text-slate-400">{app.id}</span>
-                  <span className="px-2 py-0.5 rounded bg-blue-50 text-[#004C8F] text-xs font-semibold" title="System / policy version">
-                    v{app.data_version}
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-mono text-[#646BA2]">{app.id}</span>
+                  <span
+                    className="px-2 py-0.5 rounded-full bg-[#131C58] border border-[#1B268E] text-[#B2B5CA] text-[11px] font-semibold"
+                    title="System / policy version"
+                  >
+                    Policy v{app.data_version}
                   </span>
                   {app.loan_history?.has_prior_loan && (
-                    <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-semibold">
+                    <span className="px-2 py-0.5 rounded-full bg-amber-950 text-amber-300 border border-amber-700/50 text-[11px] font-semibold">
                       Prior Loan on Record ({app.loan_history.prior_approved_loans_count})
                     </span>
                   )}
                 </div>
-                <p className="text-sm font-medium text-slate-800">
+                <p className="text-sm font-semibold text-[#F5F6FC]">
                   {String(app.data?.NAME_CONTRACT_TYPE ?? 'Credit Application')} · Loan ₹
                   {Number(app.data?.AMT_CREDIT ?? 0).toLocaleString()}
                 </p>
-                <div className="flex flex-wrap items-center gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
                   <StatusBadge status={app.status} />
                   {app.model_assessment && (
-                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                      app.model_assessment.predicted_class === 1
-                        ? 'bg-rose-50 text-[#ED1C24] border border-rose-200'
-                        : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    }`}>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                        app.model_assessment.predicted_class === 1
+                          ? 'bg-rose-950/70 text-rose-300 border border-rose-700/60'
+                          : 'bg-emerald-950/70 text-emerald-300 border border-emerald-700/60'
+                      }`}
+                    >
                       AI Risk: {(app.model_assessment.probability * 100).toFixed(1)}%
                     </span>
                   )}
                   {app.outcome && (
-                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
-                      app.outcome.decision === 'APPROVED'
-                        ? 'bg-emerald-600 text-white'
-                        : app.outcome.decision === 'DECLINED'
-                          ? 'bg-[#ED1C24] text-white'
-                          : 'bg-amber-600 text-white'
-                    }`}>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                        app.outcome.decision === 'APPROVED'
+                          ? 'bg-emerald-600 text-white'
+                          : app.outcome.decision === 'DECLINED'
+                            ? 'bg-rose-600 text-white'
+                            : 'bg-amber-600 text-white'
+                      }`}
+                    >
                       Decision: {app.outcome.decision}
                     </span>
                   )}
-                  <span className="text-xs text-slate-400">
+                  <span className="text-xs text-[#646BA2]">
                     Created {new Date(app.created_at).toLocaleString()}
                   </span>
                 </div>
@@ -134,22 +151,22 @@ export default function ApplicantDashboard() {
                 {['RISK_ASSESSED', 'PENDING_HUMAN_REVIEW', 'HUMAN_REVIEW_IN_PROGRESS', 'OUTCOME_RECORDED'].includes(app.status) && (
                   <Link
                     to={`/applications/${app.id}/explanation`}
-                    className="px-3.5 py-1.5 rounded border border-purple-300 text-purple-700 text-xs font-semibold hover:bg-purple-50"
+                    className="border border-[#1B268E] bg-[#131C58]/60 text-[#F5F6FC] hover:bg-[#131C58] px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors"
                   >
-                    Explanation
+                    Explanation &amp; Appeals
                   </Link>
                 )}
                 <Link
                   to={`/applications/${app.id}`}
-                  className="px-4 py-1.5 rounded bg-[#004C8F] text-white text-xs font-semibold hover:bg-[#00386B]"
+                  className="bg-[#0D17E7] text-white px-4 py-2 rounded-xl text-xs font-semibold hover:opacity-90"
                 >
-                  Open →
+                  Details →
                 </Link>
               </div>
             </div>
           ))}
         </div>
-      </main>
-    </div>
+      </div>
+    </AppShell>
   )
 }

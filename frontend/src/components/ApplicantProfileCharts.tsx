@@ -19,17 +19,17 @@ export function ApplicantProfileCharts({ data }: Props) {
   const creditGoodsRatio = goods > 0 ? credit / goods : 0
 
   const bars = [
-    { label: 'Annual Income', value: income, color: '#059669' },
-    { label: 'Loan Requested', value: credit, color: '#004C8F' },
-    { label: 'Goods Price', value: goods, color: '#0284C7' },
-    { label: 'Annuity / Payment', value: annuity, color: '#D97706' },
+    { label: 'Annual Income', value: income, color: '#10B981' },
+    { label: 'Loan Requested', value: credit, color: '#0D17E7' },
+    { label: 'Goods Price', value: goods, color: '#38BDF8' },
+    { label: 'Annuity / Payment', value: annuity, color: '#F59E0B' },
   ]
 
   const ratios = [
     {
       label: 'Credit / Annual Income',
       val: creditIncomeRatio,
-      display: `${creditIncomeRatio.toFixed(2)}×`,
+      display: `${creditIncomeRatio.toFixed(2)}x`,
       pct: Math.min(100, (creditIncomeRatio / 6) * 100),
       warn: creditIncomeRatio > 3.5,
     },
@@ -43,7 +43,7 @@ export function ApplicantProfileCharts({ data }: Props) {
     {
       label: 'Credit / Goods Price',
       val: creditGoodsRatio,
-      display: `${creditGoodsRatio.toFixed(2)}×`,
+      display: `${creditGoodsRatio.toFixed(2)}x`,
       pct: Math.min(100, (creditGoodsRatio / 1.5) * 100),
       warn: creditGoodsRatio > 1.1,
     },
@@ -52,8 +52,8 @@ export function ApplicantProfileCharts({ data }: Props) {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
       {/* Financial Amounts Bar Chart */}
-      <div className="bg-slate-50 rounded-lg border border-slate-200 p-4 space-y-3">
-        <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700">
+      <div className="bg-[#050610] rounded-lg border border-[#1B268E]/60 p-4 space-y-3">
+        <h3 className="text-xs font-bold uppercase tracking-wide text-[#B2B5CA]">
           Declared Financial Amounts (Raw Input)
         </h3>
         <div className="space-y-2.5">
@@ -62,12 +62,12 @@ export function ApplicantProfileCharts({ data }: Props) {
             return (
               <div key={b.label} className="space-y-1">
                 <div className="flex justify-between text-xs">
-                  <span className="font-medium text-slate-700">{b.label}</span>
-                  <span className="font-mono font-semibold text-slate-900">
+                  <span className="font-medium text-[#B2B5CA]">{b.label}</span>
+                  <span className="font-mono font-semibold text-[#F5F6FC]">
                     ₹{b.value.toLocaleString()}
                   </span>
                 </div>
-                <div className="h-3 bg-white border border-slate-200 rounded-full overflow-hidden">
+                <div className="h-3 bg-[#0B102B] border border-[#1B268E]/40 rounded-full overflow-hidden">
                   <div
                     className="h-full rounded-full"
                     style={{ width: `${Math.max(2, pct)}%`, backgroundColor: b.color }}
@@ -80,25 +80,25 @@ export function ApplicantProfileCharts({ data }: Props) {
       </div>
 
       {/* Derived Ratios */}
-      <div className="bg-slate-50 rounded-lg border border-slate-200 p-4 space-y-3">
-        <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700">
+      <div className="bg-[#050610] rounded-lg border border-[#1B268E]/60 p-4 space-y-3">
+        <h3 className="text-xs font-bold uppercase tracking-wide text-[#B2B5CA]">
           Affordability Ratios (Pre-Model)
         </h3>
         <div className="space-y-3">
           {ratios.map((r) => (
             <div key={r.label} className="space-y-1">
               <div className="flex justify-between text-xs">
-                <span className="font-medium text-slate-700">{r.label}</span>
-                <span className={`font-mono font-bold ${r.warn ? 'text-[#ED1C24]' : 'text-[#004C8F]'}`}>
+                <span className="font-medium text-[#B2B5CA]">{r.label}</span>
+                <span className={`font-mono font-bold ${r.warn ? 'text-rose-400' : 'text-[#8A94FF]'}`}>
                   {r.display}
                 </span>
               </div>
-              <div className="h-2.5 bg-white border border-slate-200 rounded-full overflow-hidden">
+              <div className="h-2.5 bg-[#0B102B] border border-[#1B268E]/40 rounded-full overflow-hidden">
                 <div
                   className="h-full rounded-full"
                   style={{
                     width: `${Math.max(3, r.pct)}%`,
-                    backgroundColor: r.warn ? '#ED1C24' : '#004C8F',
+                    backgroundColor: r.warn ? '#F43F5E' : '#0D17E7',
                   }}
                 />
               </div>

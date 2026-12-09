@@ -15,7 +15,7 @@
 import { useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { officerApi } from '../../api/client'
-import { BankHeader } from '../../components/BankHeader'
+import { AppShell } from '../../components/AppShell'
 import { StatusBadge } from '../../components/StatusBadge'
 import { PrototypeDisclaimer } from '../../components/PrototypeDisclaimer'
 import { OfficerShapChart } from '../../components/OfficerShapChart'
@@ -180,41 +180,38 @@ export default function ApplicationReview() {
   }
 
   if (loading) return (
-    <div className="min-h-screen bg-[#F4F6F9]">
-      <BankHeader />
-      <div className="max-w-4xl mx-auto p-6 text-slate-500">Loading application…</div>
-    </div>
+    <AppShell title="Application Review">
+      <div className="text-[#B2B5CA] text-sm">Loading application…</div>
+    </AppShell>
   )
   if (error && !app) return (
-    <div className="min-h-screen bg-[#F4F6F9]">
-      <BankHeader />
-      <div className="max-w-4xl mx-auto p-6 text-red-600">{error}</div>
-    </div>
+    <AppShell title="Application Review">
+      <div className="text-rose-300 text-sm">{error}</div>
+    </AppShell>
   )
 
   return (
-    <div className="min-h-screen bg-[#F4F6F9]">
-      <BankHeader />
-      <main className="max-w-4xl mx-auto p-6 space-y-6">
-        <Link to="/officer" className="text-sm font-medium text-[#004C8F] hover:underline">
+    <AppShell title="Underwriting Case Review" subtitle="Two-step anti-bias assessment before model reveal">
+      <div className="max-w-4xl space-y-6">
+        <Link to="/officer" className="text-xs font-semibold text-[#3B5BFD] hover:underline">
           ← Back to Review Queue
         </Link>
         <PrototypeDisclaimer />
 
         {/* Clickable Two-Step Workflow Stepper */}
-        <div className="bg-white rounded-lg border border-slate-200 p-2 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
+        <div className="bg-[#0B102B] rounded-2xl border border-[#1B268E]/50 p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
           <button
             type="button"
             onClick={() => setStep('B')}
-            className={`px-3 py-1.5 rounded transition-colors ${
+            className={`px-3.5 py-2 rounded-xl transition-colors ${
               step === 'B'
-                ? 'bg-[#004C8F] text-white'
-                : 'text-emerald-700 hover:bg-emerald-50'
+                ? 'bg-[#0D17E7] text-white'
+                : 'text-emerald-300 hover:bg-[#131C58]'
             }`}
           >
             1. Independent Assessment {step !== 'B' && '✓'}
           </button>
-          <span className="text-slate-300">→</span>
+          <span className="text-[#646BA2]">→</span>
           <button
             type="button"
             disabled={step === 'B'}
@@ -223,17 +220,17 @@ export default function ApplicationReview() {
               if (modelOutput) setStep('D')
               else setStep('C')
             }}
-            className={`px-3 py-1.5 rounded transition-colors ${
+            className={`px-3.5 py-2 rounded-xl transition-colors ${
               step === 'C' || step === 'D'
-                ? 'bg-[#004C8F] text-white'
+                ? 'bg-[#0D17E7] text-white'
                 : step === 'done'
-                  ? 'text-emerald-700 hover:bg-emerald-50'
-                  : 'text-slate-400 cursor-not-allowed'
+                  ? 'text-emerald-300 hover:bg-[#131C58]'
+                  : 'text-[#646BA2] cursor-not-allowed'
             }`}
           >
             {step === 'B' ? '🔒 ' : ''}2. Model &amp; SHAP Reveal {(step === 'D' || step === 'done') && '✓'}
           </button>
-          <span className="text-slate-300">→</span>
+          <span className="text-[#646BA2]">→</span>
           <button
             type="button"
             disabled={step === 'B' || step === 'C'}
@@ -242,52 +239,52 @@ export default function ApplicationReview() {
               if (app?.review_progress?.has_outcome) setStep('done')
               else if (modelOutput) setStep('D')
             }}
-            className={`px-3 py-1.5 rounded transition-colors ${
+            className={`px-3.5 py-2 rounded-xl transition-colors ${
               step === 'done'
-                ? 'bg-emerald-600 text-white'
+                ? 'bg-emerald-700 text-white'
                 : step === 'D'
-                  ? 'bg-[#004C8F] text-white'
-                  : 'text-slate-400 cursor-not-allowed'
+                  ? 'bg-[#0D17E7] text-white'
+                  : 'text-[#646BA2] cursor-not-allowed'
             }`}
           >
             {step === 'B' || step === 'C' ? '🔒 ' : ''}3. Final Outcome {step === 'done' && '✓'}
           </button>
         </div>
         {step === 'B' && (
-          <p className="text-xs text-[#004C8F] bg-blue-50 border border-blue-200 rounded-md px-3 py-2">
-            <strong>Two-step anti-bias rule:</strong> Steps 2 (Model &amp; SHAP Reveal) and 3 (Final Outcome) unlock automatically as soon as you submit your independent assessment below.
+          <p className="text-xs text-[#B2B5CA] bg-[#131C58]/50 border border-[#1B268E]/60 rounded-xl px-3.5 py-2.5">
+            <strong className="text-[#F5F6FC]">Two-step anti-bias rule:</strong> Steps 2 (Model &amp; SHAP Reveal) and 3 (Final Outcome) unlock automatically as soon as you submit your independent assessment below.
           </p>
         )}
 
       {/* Application data — always visible */}
       {app && (
-        <div className="bg-white rounded-lg border p-5 shadow-sm">
-          <div className="flex flex-wrap justify-between items-start gap-4 mb-3">
+        <div className="bg-[#0B102B] rounded-2xl border border-[#1B268E]/50 p-5 space-y-4">
+          <div className="flex flex-wrap justify-between items-start gap-4 mb-2">
             <div>
               <div className="flex items-center gap-2.5 flex-wrap">
-                <h1 className="text-lg font-bold text-gray-800">Application Review</h1>
+                <h2 className="text-base font-bold text-[#F5F6FC]">Application Profile</h2>
                 <StatusBadge status={app.status} />
               </div>
-              <p className="text-xs font-mono text-gray-400 mt-0.5">{app.id}</p>
+              <p className="text-xs font-mono text-[#646BA2] mt-0.5">{app.id}</p>
             </div>
-            <div className="text-right bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 min-w-[170px]">
-              <div className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">
+            <div className="text-right bg-[#050610]/80 border border-[#1B268E]/60 rounded-xl px-3.5 py-2.5 min-w-[180px]">
+              <div className="text-[10px] uppercase tracking-wider text-[#646BA2] font-semibold">
                 Applicant ID
               </div>
-              <div className="text-xs font-mono font-bold text-slate-800 break-all">
+              <div className="text-xs font-mono font-bold text-[#F5F6FC] break-all">
                 {app.applicant_ref ?? app.applicant_id ?? '—'}
               </div>
-              <div className="mt-1 pt-1 border-t border-slate-200 text-xs text-slate-600">
-                Loans Held: <span className="font-bold text-[#004C8F]">{app.loan_history?.total_loans_held ?? 0}</span>
+              <div className="mt-1 pt-1 border-t border-[#1B268E]/40 text-xs text-[#B2B5CA]">
+                Loans Held: <span className="font-bold text-[#3B5BFD]">{app.loan_history?.total_loans_held ?? 0}</span>
               </div>
             </div>
           </div>
 
           {app.loan_history && (app.loan_history.has_prior_loan || app.loan_history.has_prior_applications) && (
-            <div className={`mb-3 rounded-md border px-3 py-2 text-xs ${
+            <div className={`rounded-xl border px-3 py-2 text-xs ${
               app.loan_history.has_prior_loan
-                ? 'bg-amber-50 border-amber-200 text-amber-900'
-                : 'bg-blue-50 border-blue-200 text-[#004C8F]'
+                ? 'bg-amber-950/40 border-amber-700/50 text-amber-200'
+                : 'bg-[#131C58]/60 border-[#0D17E7]/50 text-[#B2B5CA]'
             }`}>
               {app.loan_history.has_prior_loan
                 ? `Prior loan alert: this applicant holds ${app.loan_history.prior_approved_loans_count} prior approved loan(s) (${app.loan_history.prior_applications_count} prior application(s)).`
@@ -295,19 +292,19 @@ export default function ApplicationReview() {
             </div>
           )}
 
-          <div className="mt-4 space-y-4">
+          <div className="space-y-4">
             <ApplicantProfileCharts data={app.data} />
             <div>
-              <h2 className="text-sm font-semibold text-gray-700 mb-2">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[#B2B5CA] mb-2">
                 Applicant Data (Policy v{app.data_version})
               </h2>
-              <div className="rounded bg-gray-50 border p-4 text-xs overflow-auto max-h-72 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5">
+              <div className="rounded-xl bg-[#050610]/70 border border-[#1B268E]/40 p-4 text-xs overflow-auto max-h-72 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5">
                 {Object.entries(app.data).map(([k, v]) => (
-                  <div key={k} className="flex justify-between gap-2 border-b border-gray-100 py-1">
-                    <span className="text-gray-600 truncate" title={k}>
+                  <div key={k} className="flex justify-between gap-2 border-b border-[#1B268E]/25 py-1">
+                    <span className="text-[#B2B5CA] truncate" title={k}>
                       {formatFieldLabel(k)}
                     </span>
-                    <span className="text-gray-900 font-semibold font-mono text-right shrink-0">
+                    <span className="text-[#F5F6FC] font-semibold font-mono text-right shrink-0">
                       {formatFieldValue(k, v)}
                     </span>
                   </div>
@@ -320,16 +317,15 @@ export default function ApplicationReview() {
 
       {versions.length > 0 && <VersionHistoryPanel versions={versions} />}
 
-      {/* Step B: Assessment (or read-only if already submitted) */}
+      {/* Step B */}
       {step === 'B' && (
-        <div className="bg-white rounded-lg border p-5 shadow-sm space-y-3">
+        <div className="bg-[#0B102B] rounded-2xl border border-[#1B268E]/50 p-5 space-y-3">
           <div className="flex items-center gap-2">
-            <span className="bg-[#004C8F] text-white rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold">1</span>
-            <h2 className="text-base font-semibold text-gray-800">Your Independent Assessment</h2>
+            <span className="bg-[#0D17E7] text-white rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold">1</span>
+            <h2 className="text-base font-semibold text-[#F5F6FC]">Your Independent Assessment</h2>
           </div>
-          <p className="text-sm text-gray-600">
-            Review the applicant data above and record your independent assessment
-            <strong> before</strong> viewing the model output. This record is immutable.
+          <p className="text-xs text-[#B2B5CA]">
+            Review the applicant data above and record your independent assessment <strong>before</strong> viewing the model output. This record is immutable.
           </p>
           <textarea
             value={assessmentText}
@@ -338,14 +334,14 @@ export default function ApplicationReview() {
             rows={5}
             minLength={10}
             placeholder="Enter your assessment based on the applicant data only (minimum 10 characters)…"
-            className="w-full border rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#004C8F] read-only:bg-slate-50"
+            className="w-full bg-[#050610] border border-[#1B268E]/70 text-[#F5F6FC] rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#0D17E7]"
           />
-          {error && <p className="text-sm text-red-600">{error}</p>}
+          {error && <p className="text-sm text-rose-300">{error}</p>}
           {app?.review_progress?.has_assessment ? (
             <button
               type="button"
               onClick={() => (modelOutput ? setStep('D') : setStep('C'))}
-              className="bg-[#004C8F] text-white px-5 py-2 rounded text-sm font-medium hover:bg-[#00386B]"
+              className="bg-[#0D17E7] text-white px-5 py-2 rounded-xl text-xs font-semibold"
             >
               Proceed to Step 2: Model &amp; SHAP Reveal →
             </button>
@@ -353,7 +349,7 @@ export default function ApplicationReview() {
             <button
               onClick={submitAssessment}
               disabled={submitting || assessmentText.trim().length < 10}
-              className="bg-[#004C8F] text-white px-5 py-2 rounded text-sm font-medium hover:bg-[#00386B] disabled:opacity-50"
+              className="bg-gradient-to-r from-[#0D17E7] to-[#1B268E] text-white px-5 py-2.5 rounded-xl text-xs font-semibold disabled:opacity-50"
             >
               {submitting ? 'Submitting…' : 'Submit Assessment & Unlock Model Output'}
             </button>
@@ -361,109 +357,95 @@ export default function ApplicationReview() {
         </div>
       )}
 
-      {/* Step C: View model output */}
+      {/* Step C */}
       {step === 'C' && (
-        <div className="bg-white rounded-lg border p-5 shadow-sm space-y-3">
+        <div className="bg-[#0B102B] rounded-2xl border border-[#1B268E]/50 p-5 space-y-3">
+          <div className="flex items-center gap-2 text-emerald-300 text-xs font-semibold">
+            <span>✓ Assessment submitted.</span>
+          </div>
           <div className="flex items-center gap-2">
-            <span className="bg-green-600 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold">✓</span>
-            <span className="text-sm text-green-700 font-medium">Assessment submitted.</span>
+            <span className="bg-[#0D17E7] text-white rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold">2</span>
+            <h2 className="text-base font-semibold text-[#F5F6FC]">View Model Output</h2>
           </div>
-          <div className="flex items-center gap-2 mt-2">
-            <span className="bg-indigo-600 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold">2</span>
-            <h2 className="text-base font-semibold text-gray-800">View Model Output</h2>
-          </div>
-          <p className="text-sm text-gray-600">
-            You may now view the model's risk estimate. This action is logged.
+          <p className="text-xs text-[#B2B5CA]">
+            You may now view the model's risk estimate and SHAP attributions. This action is logged.
           </p>
-          {error && <p className="text-sm text-red-600">{error}</p>}
+          {error && <p className="text-sm text-rose-300">{error}</p>}
           <button
             onClick={viewModelOutput}
             disabled={submitting}
-            className="bg-purple-600 text-white px-5 py-2 rounded text-sm font-medium hover:bg-purple-700 disabled:opacity-50"
+            className="bg-violet-700 hover:bg-violet-600 text-white px-5 py-2.5 rounded-xl text-xs font-semibold disabled:opacity-50"
           >
             {submitting ? 'Loading…' : 'View Model Output'}
           </button>
         </div>
       )}
 
-      {/* Step D: Model output + outcome form */}
+      {/* Step D */}
       {step === 'D' && modelOutput && (
         <div className="space-y-4">
-          {/* Model output panel */}
-          <div className="bg-white rounded-lg border p-5 shadow-sm space-y-3">
-            <div className="flex items-center gap-2">
-              <span className="bg-green-600 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold">✓</span>
-              <h2 className="text-base font-semibold text-gray-800">Model Output</h2>
-            </div>
+          <div className="bg-[#0B102B] rounded-2xl border border-[#1B268E]/50 p-5 space-y-3">
+            <h2 className="text-base font-semibold text-[#F5F6FC]">Model Output &amp; SHAP Attribution</h2>
             {modelOutput.model_output_available && modelOutput.prediction ? (
               <OfficerShapChart modelOutput={modelOutput} applicantData={app?.data} />
             ) : (
-              <p className="text-sm text-orange-700 bg-orange-50 border border-orange-200 rounded p-3">
+              <p className="text-sm text-amber-200 bg-amber-950/40 border border-amber-700/50 rounded-xl p-3">
                 {modelOutput.message ?? 'No model output available. Use your independent assessment.'}
               </p>
             )}
           </div>
 
-          {/* Escalate version discrepancy to higher authority */}
           {modelOutput.model_output_available && modelOutput.model_release?.id && (
-            <div className="bg-amber-50/70 rounded-xl border border-amber-300 p-5 shadow-sm space-y-3">
-              <h3 className="text-sm font-bold text-amber-950">
+            <div className="bg-amber-950/30 rounded-2xl border border-amber-700/50 p-5 space-y-3 text-xs">
+              <h3 className="text-sm font-bold text-amber-200">
                 Discrepancy in Model / Code Version? Escalate to Higher Authority
               </h3>
-              <p className="text-xs text-amber-900">
-                If version <span className="font-mono font-semibold">{modelOutput.model_release.version_tag}</span> is producing systematic discrepancies, propose a rollback. Higher authorities can approve the rollback, notify all affected customers, and re-assess them under the target version.
+              <p className="text-amber-100/80">
+                If version <span className="font-mono font-semibold">{modelOutput.model_release.version_tag}</span> is producing systematic discrepancies, propose a rollback.
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-amber-900 mb-1">
-                    Suggested Rollback Target Version
-                  </label>
-                  <select
-                    value={targetReleaseId}
-                    onChange={(e) => setTargetReleaseId(e.target.value)}
-                    className="w-full border border-amber-300 bg-white rounded px-3 py-1.5 text-sm"
-                  >
-                    {releases
-                      .filter((rel) => rel.id !== modelOutput.model_release?.id)
-                      .map((rel) => (
-                        <option key={rel.id} value={rel.id}>
-                          {rel.version_tag} ({rel.approval_status})
-                        </option>
-                      ))}
-                  </select>
-                </div>
-              </div>
+              <select
+                value={targetReleaseId}
+                onChange={(e) => setTargetReleaseId(e.target.value)}
+                className="w-full sm:w-80 border border-amber-700/60 bg-[#050610] text-[#F5F6FC] rounded-xl px-3 py-2"
+              >
+                {releases
+                  .filter((rel) => rel.id !== modelOutput.model_release?.id)
+                  .map((rel) => (
+                    <option key={rel.id} value={rel.id}>
+                      {rel.version_tag} ({rel.approval_status})
+                    </option>
+                  ))}
+              </select>
               <textarea
                 rows={2}
                 value={discrepancySummary}
                 onChange={(e) => setDiscrepancySummary(e.target.value)}
-                placeholder="Describe the discrepancy observed in this code/banking-rule version (min 10 chars)…"
-                className="w-full border border-amber-300 bg-white rounded px-3 py-2 text-sm"
+                placeholder="Describe the discrepancy observed (min 10 chars)…"
+                className="w-full border border-amber-700/60 bg-[#050610] text-[#F5F6FC] rounded-xl px-3 py-2"
               />
-              {rollbackMsg && <p className="text-xs font-semibold text-emerald-800">{rollbackMsg}</p>}
+              {rollbackMsg && <p className="font-semibold text-emerald-300">{rollbackMsg}</p>}
               <button
                 type="button"
                 disabled={submitting || !targetReleaseId || discrepancySummary.trim().length < 10}
                 onClick={escalateRollback}
-                className="bg-[#ED1C24] text-white px-4 py-2 rounded-md text-xs font-semibold hover:bg-red-700 disabled:opacity-50"
+                className="bg-rose-700 text-white px-4 py-2 rounded-xl font-semibold disabled:opacity-50"
               >
                 Escalate Discrepancy &amp; Suggest Rollback
               </button>
             </div>
           )}
 
-          {/* Outcome form */}
-          <div className="bg-white rounded-lg border p-5 shadow-sm space-y-3">
+          <div className="bg-[#0B102B] rounded-2xl border border-[#1B268E]/50 p-5 space-y-3">
             <div className="flex items-center gap-2">
-              <span className="bg-indigo-600 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold">3</span>
-              <h2 className="text-base font-semibold text-gray-800">Record Final Outcome</h2>
+              <span className="bg-[#0D17E7] text-white rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold">3</span>
+              <h2 className="text-base font-semibold text-[#F5F6FC]">Record Final Outcome</h2>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Decision</label>
+              <label className="block text-xs font-semibold text-[#B2B5CA] mb-1">Decision</label>
               <select
                 value={decision}
                 onChange={(e) => setDecision(e.target.value as typeof decision)}
-                className="border rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                className="bg-[#050610] border border-[#1B268E]/70 text-[#F5F6FC] rounded-xl px-3 py-2 text-sm"
               >
                 <option value="APPROVED">Approved</option>
                 <option value="DECLINED">Declined</option>
@@ -471,21 +453,21 @@ export default function ApplicationReview() {
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Rationale</label>
+              <label className="block text-xs font-semibold text-[#B2B5CA] mb-1">Rationale</label>
               <textarea
                 value={rationale}
                 onChange={(e) => setRationale(e.target.value)}
                 rows={4}
                 minLength={10}
                 placeholder="Explain your decision (minimum 10 characters)…"
-                className="w-full border rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                className="w-full bg-[#050610] border border-[#1B268E]/70 text-[#F5F6FC] rounded-xl px-3 py-2 text-sm"
               />
             </div>
-            {error && <p className="text-sm text-red-600">{error}</p>}
+            {error && <p className="text-sm text-rose-300">{error}</p>}
             <button
               onClick={recordOutcome}
               disabled={submitting || rationale.trim().length < 10}
-              className="bg-green-600 text-white px-5 py-2 rounded text-sm font-medium hover:bg-green-700 disabled:opacity-50"
+              className="bg-emerald-700 hover:bg-emerald-600 text-white px-5 py-2.5 rounded-xl text-xs font-semibold disabled:opacity-50"
             >
               {submitting ? 'Recording…' : 'Record Outcome'}
             </button>
@@ -497,28 +479,28 @@ export default function ApplicationReview() {
       {step === 'done' && (
         <div className="space-y-4">
           {modelOutput && modelOutput.model_output_available && modelOutput.prediction && (
-            <div className="bg-white rounded-lg border p-5 shadow-sm space-y-3">
-              <h2 className="text-base font-semibold text-gray-800">Model Output, SHAP &amp; Provenance</h2>
+            <div className="bg-[#0B102B] rounded-2xl border border-[#1B268E]/50 p-5 space-y-3">
+              <h2 className="text-base font-semibold text-[#F5F6FC]">Model Output, SHAP &amp; Provenance</h2>
               <OfficerShapChart modelOutput={modelOutput} applicantData={app?.data} />
             </div>
           )}
-          <div className="bg-green-50 border border-green-300 rounded-lg p-6 text-center space-y-2">
-            <p className="text-green-800 font-semibold text-lg">
+          <div className="bg-emerald-950/35 border border-emerald-700/60 rounded-2xl p-6 text-center space-y-2">
+            <p className="text-emerald-300 font-semibold text-lg">
               ✓ Outcome Recorded{app?.review_progress?.outcome ? `: ${app.review_progress.outcome.decision}` : ''}
             </p>
             {app?.review_progress?.outcome?.rationale && (
-              <p className="text-sm text-green-900">{app.review_progress.outcome.rationale}</p>
+              <p className="text-sm text-[#F5F6FC]">{app.review_progress.outcome.rationale}</p>
             )}
-            <p className="text-sm text-green-700">
+            <p className="text-xs text-[#B2B5CA]">
               The applicant has been notified. The record is now immutable.
             </p>
-            <Link to="/officer" className="mt-2 inline-block text-[#004C8F] font-semibold hover:underline text-sm">
+            <Link to="/officer" className="mt-2 inline-block text-[#3B5BFD] font-semibold hover:underline text-sm">
               ← Return to Queue
             </Link>
           </div>
         </div>
       )}
-      </main>
-    </div>
+      </div>
+    </AppShell>
   )
 }

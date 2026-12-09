@@ -29,6 +29,7 @@ from ml.registry.registry import (
     ChecksumMismatchError,
     VersionMismatchError,
     load_approved_model,
+    load_model_release_by_id,
 )
 from backend.app.schemas import FEATURE_SCHEMA_VERSION
 
@@ -87,6 +88,8 @@ def predict(
     *,
     application_id: str,
     data_version_id: str,
+    release_id: str | None = None,
+    evaluation_type: str = "INITIAL",
 ) -> dict:
     """
     Generate a prediction for one application.
@@ -96,23 +99,14 @@ def predict(
         features: Validated ApplicationData.model_dump() dict.
         application_id: UUID string of the application.
         data_version_id: UUID string of the application_data_versions row.
-
-    Returns dict with:
-        probability: float in [0, 1]
-        predicted_class: 0 or 1
-        threshold_used: float
-        out_of_domain_flag: bool
-        model_release_id: str (UUID)
-        feature_schema_version: str
-        preprocessing_version: str
-
-    Raises:
-        ModelUnavailableError: caller must route to PENDING_MANUAL_ASSESSMENT.
-        ChecksumMismatchError: tampered artefact — do not use.
-        VersionMismatchError: schema/preprocessing mismatch — do not use.
+        release_id: Optional specific model_release UUID (for historical replay / correction).
+        evaluation_type: INITIAL | CORRECTION_ORIGINAL_MODEL | CORRECTION_CURRENT_MODEL | ROLLBACK_REASSESS.
     """
-    # ── Load approved model (raises if unavailable, tampered, or version mismatch) ──
-    pipeline, metadata = load_approved_model(db)
+    # ── Load approved model or specific historical release ──
+    if release_id is not None:
+        pipeline, metadata = load_model_release_by_id(db, release_id)
+    else:
+        pipeline, metadata = load_approved_model(db)
 
     # ── Build input ──────────────────────────────────────────────────────────
     X = _build_input_df(features)
@@ -140,11 +134,13 @@ def predict(
         INSERT INTO model_predictions (
             id, application_id, data_version_id, model_release_id,
             probability, threshold_used, predicted_class,
-            out_of_domain_flag, feature_schema_version, preprocessing_version
+            out_of_domain_flag, feature_schema_version, preprocessing_version,
+            evaluation_type
         ) VALUES (
             :id, :app, :dv, :rel,
             :prob, :thr, :cls,
-            :ood, :schema, :prep
+            :ood, :schema, :prep,
+            :eval_type
         )
     """), {
         "id": pred_id,
@@ -157,6 +153,7 @@ def predict(
         "ood": ood,
         "schema": FEATURE_SCHEMA_VERSION,
         "prep": PREPROCESSING_VERSION,
+        "eval_type": evaluation_type,
     })
 
     return {
@@ -169,6 +166,7 @@ def predict(
         "version_tag": metadata["version_tag"],
         "feature_schema_version": FEATURE_SCHEMA_VERSION,
         "preprocessing_version": PREPROCESSING_VERSION,
+        "evaluation_type": evaluation_type,
         "note": (
             "This is a prototype risk estimate based on historical data, "
             "not a lending decision or a guaranteed prediction of future behaviour."

@@ -86,6 +86,14 @@ export const applicantApi = {
 
   markNotificationRead: (id: string) =>
     apiClient.post(`/me/notifications/${id}/read`),
+
+  submitCorrectionRequest: (
+    appId: string,
+    payload: { field_name: string; proposed_value: unknown; reason: string; evidence_ref?: string; challenge_id?: string },
+  ) => apiClient.post(`/applications/${appId}/correction-requests`, payload),
+
+  listCorrectionRequests: (appId: string) =>
+    apiClient.get(`/applications/${appId}/correction-requests`),
 }
 
 // ── Officer ───────────────────────────────────────────────────────────────────
@@ -111,6 +119,18 @@ export const officerApi = {
 
   reviewChallenge: (challengeId: string, status: string, reviewerNotes: string) =>
     apiClient.post(`/officer/challenges/${challengeId}/review`, { status, reviewer_notes: reviewerNotes }),
+
+  listCorrectionRequests: () => apiClient.get('/officer/correction-requests'),
+
+  decideCorrectionRequest: (
+    reqId: string,
+    action: 'APPROVE' | 'REJECT' | 'REQUEST_INFO',
+    officerNotes: string,
+  ) =>
+    apiClient.post(`/officer/correction-requests/${reqId}/decide`, {
+      action,
+      officer_notes: officerNotes,
+    }),
 
   listReleases: () => apiClient.get('/officer/releases'),
 
@@ -144,12 +164,39 @@ export const adminApi = {
   getApplication: (appId: string) => apiClient.get(`/admin/applications/${appId}`),
 
   reconstructApplication: (appId: string) => apiClient.get(`/admin/applications/${appId}/reconstruct`),
+
+  listModels: () => apiClient.get('/admin/models'),
+
+  getModelCard: (releaseId: string) => apiClient.get(`/admin/models/${releaseId}/card`),
+
+  verifyAudit: () => apiClient.get('/admin/audit/verify'),
+
+  listAuditEvents: (params?: { limit?: number; entity_id?: string; action?: string; actor_role?: string }) =>
+    apiClient.get('/admin/audit/events', { params }),
+
+  askAssistant: (q: string) => apiClient.get('/admin/assistant', { params: { q } }),
 }
 
 export const monitoringApi = {
   getSummary: () => apiClient.get('/monitoring/summary'),
   simulateDrift: (scenario: 'macro_stress' | 'income_drop') =>
     apiClient.post('/monitoring/simulate-drift', { scenario }),
+  listAlerts: () => apiClient.get('/monitoring/alerts'),
+  resolveAlert: (alertId: string, status: 'INVESTIGATING' | 'RESOLVED' | 'REMEDIATION_REQUIRED', reviewerNotes: string) =>
+    apiClient.post(`/monitoring/alerts/${alertId}/resolve`, { status, reviewer_notes: reviewerNotes }),
+}
+
+export const privacyApi = {
+  getOverview: () => apiClient.get('/privacy/overview'),
+  listRequests: () => apiClient.get('/privacy/requests'),
+  submitRequest: (requestType: string, reason: string, applicationId?: string) =>
+    apiClient.post('/privacy/requests', {
+      request_type: requestType,
+      reason,
+      application_id: applicationId || null,
+    }),
+  resolveRequest: (reqId: string, status: string, handlerNotes: string) =>
+    apiClient.post(`/privacy/requests/${reqId}/resolve`, { status, handler_notes: handlerNotes }),
 }
 
 export const policyApi = {

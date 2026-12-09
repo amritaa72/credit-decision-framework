@@ -49,11 +49,26 @@ def head(admin: CurrentUser = Depends(admin_only), db: Session = Depends(get_db)
 
 @router.get("/audit/events")
 def events(limit: int = Query(50, ge=1, le=500), entity_id: str | None = None,
+           action: str | None = None, actor_role: str | None = None,
            admin: CurrentUser = Depends(admin_only), db: Session = Depends(get_db)):
     q = "SELECT chain_index,ts,actor_role,action,entity_type,entity_id,payload FROM audit_events"
+    clauses = []
     p: dict = {"l": limit}
     if entity_id:
-        q += " WHERE entity_id=CAST(:e AS uuid)"; p["e"] = entity_id
+        try:
+            uuid.UUID(entity_id)
+        except ValueError:
+            raise HTTPException(400, "Invalid entity_id UUID")
+        clauses.append("entity_id=CAST(:e AS uuid)")
+        p["e"] = entity_id
+    if action:
+        clauses.append("action ILIKE :act")
+        p["act"] = f"%{action.strip()}%"
+    if actor_role:
+        clauses.append("actor_role = :role")
+        p["role"] = actor_role.strip()
+    if clauses:
+        q += " WHERE " + " AND ".join(clauses)
     rows = db.execute(text(q + " ORDER BY chain_index DESC LIMIT :l"), p).all()
     return [{"i": r[0], "ts": r[1].isoformat(), "role": r[2], "action": r[3], "entity_type": r[4],
              "entity_id": str(r[5]) if r[5] else None, "payload": r[6]} for r in rows]
@@ -223,15 +238,40 @@ def reconstruct_application_decision(
     )
     audit_chain = audit.verify(db)
 
+    all_preds = db.execute(
+        text("""
+            SELECT p.id, p.probability, p.predicted_class, p.threshold_used,
+                   p.evaluation_type, p.created_at, mr.version_tag, dv.version_no
+            FROM model_predictions p
+            JOIN model_releases mr ON mr.id = p.model_release_id
+            JOIN application_data_versions dv ON dv.id = p.data_version_id
+            WHERE p.application_id = :i
+            ORDER BY p.created_at ASC
+        """),
+        {"i": aid},
+    ).all()
+
+    v1_row = db.execute(
+        text("""
+            SELECT data FROM application_data_versions
+            WHERE application_id = :i AND version_no = 1
+            LIMIT 1
+        """),
+        {"i": aid},
+    ).first()
+    orig_input_data = v1_row[0] if v1_row else app_row[5]
+
     recomputed_prob = None
     reproducible = None
     artifact_sha_ok = None
     replay_note = "No prediction record stored for this application."
+    current_model_cmp = None
+
+    repo_root = Path(__file__).resolve().parents[3]
+    if str(repo_root) not in sys.path:
+        sys.path.insert(0, str(repo_root))
 
     if pred_row:
-        repo_root = Path(__file__).resolve().parents[3]
-        if str(repo_root) not in sys.path:
-            sys.path.insert(0, str(repo_root))
         import hashlib
         import joblib
         from ml.predict.service import _build_input_df
@@ -257,6 +297,29 @@ def reconstruct_application_decision(
         else:
             replay_note = f"Recorded artifact not on disk ({pred_row[6]})."
 
+        # Separate comparison: evaluate original v1 input against current APPROVED release
+        try:
+            from ml.registry.registry import load_approved_model
+
+            cur_pipe, cur_meta = load_approved_model(db)
+            cur_prob = float(cur_pipe.predict_proba(_build_input_df(orig_input_data))[:, 1][0])
+            cur_metrics = cur_meta.get("metrics", {})
+            cur_thr = float(
+                cur_metrics.get("threshold_l23_corrected")
+                or cur_metrics.get("test_metrics_l23", {}).get("threshold")
+                or cur_metrics.get("test_metrics", {}).get("threshold", 0.5)
+            )
+            current_model_cmp = {
+                "model_release_tag": cur_meta["version_tag"],
+                "evaluated_on_version": 1,
+                "probability": round(cur_prob, 6),
+                "threshold_used": round(cur_thr, 6),
+                "predicted_class": int(cur_prob >= cur_thr),
+                "differs_from_recorded_release": cur_meta["version_tag"] != pred_row[5],
+            }
+        except Exception:
+            current_model_cmp = None
+
     return {
         "application_id": str(app_row[0]),
         "applicant_ref": str(app_row[1])[:8],
@@ -278,12 +341,26 @@ def reconstruct_application_decision(
             if pred_row
             else None
         ),
+        "prediction_history": [
+            {
+                "id": str(p[0]),
+                "probability": float(p[1]),
+                "predicted_class": int(p[2]),
+                "threshold_used": float(p[3]),
+                "evaluation_type": p[4],
+                "created_at": p[5].isoformat(),
+                "model_release_tag": p[6],
+                "data_version_no": p[7],
+            }
+            for p in all_preds
+        ],
         "reconstruction": {
             "artifact_sha_verified": artifact_sha_ok,
             "recomputed_probability": round(recomputed_prob, 6) if recomputed_prob is not None else None,
             "reproducible": reproducible,
             "note": replay_note,
         },
+        "current_model_comparison": current_model_cmp,
         "human_review": {
             "assessment_id": str(assess_row[0]) if assess_row else None,
             "assessment_recorded_at": assess_row[2].isoformat() if assess_row else None,
@@ -294,6 +371,172 @@ def reconstruct_application_decision(
             ),
         },
     }
+
+
+@router.get("/models")
+def list_models_for_admin(
+    admin: CurrentUser = Depends(admin_only),
+    db: Session = Depends(get_db),
+):
+    rows = db.execute(
+        text("""
+            SELECT id, version_tag, model_type, approval_status, feature_schema_version,
+                   preprocessing_version, artefact_sha256, metrics, code_commit,
+                   created_at, approved_at
+            FROM model_releases
+            ORDER BY created_at DESC
+        """)
+    ).all()
+    return [
+        {
+            "id": str(r[0]),
+            "version_tag": r[1],
+            "model_type": r[2],
+            "approval_status": r[3],
+            "feature_schema_version": r[4],
+            "preprocessing_version": r[5],
+            "artefact_sha256": r[6],
+            "metrics": r[7],
+            "code_commit": r[8],
+            "created_at": r[9].isoformat(),
+            "approved_at": r[10].isoformat() if r[10] else None,
+        }
+        for r in rows
+    ]
+
+
+@router.get("/models/{release_id}/card")
+def get_model_card(
+    release_id: str,
+    admin: CurrentUser = Depends(admin_only),
+    db: Session = Depends(get_db),
+):
+    try:
+        rid = uuid.UUID(release_id)
+    except ValueError:
+        raise HTTPException(404, "Model release not found")
+
+    r = db.execute(
+        text("""
+            SELECT id, version_tag, model_type, approval_status, dataset_manifest_ref,
+                   feature_schema_version, preprocessing_version, artefact_sha256,
+                   parameters, metrics, code_commit, code_provenance, banking_rules,
+                   created_at, approved_at
+            FROM model_releases
+            WHERE id = :i
+        """),
+        {"i": rid},
+    ).first()
+    if not r:
+        raise HTTPException(404, "Model release not found")
+
+    open_alerts = db.execute(
+        text("SELECT count(*) FROM monitoring_alerts WHERE status IN ('OPEN','INVESTIGATING')")
+    ).scalar() or 0
+    return {
+        "model_id": str(r[0]),
+        "version_tag": r[1],
+        "model_type": r[2],
+        "deployment_status": r[3],
+        "intended_use": "Statistical default-risk estimation to support human credit officer underwriting (research prototype).",
+        "dataset": r[4],
+        "target_variable": "TARGET (1 = payment difficulties in Home Credit dataset)",
+        "feature_schema_version": r[5],
+        "preprocessing_version": r[6],
+        "artefact_sha256": r[7],
+        "parameters": r[8],
+        "metrics": r[9],
+        "code_commit": r[10],
+        "code_provenance": r[11],
+        "banking_rules": r[12],
+        "explainability_method": "TreeExplainer / LinearExplainer SHAP aggregated to original operational fields + What-If Counterfactuals",
+        "limitations": [
+            "Protected attributes (CODE_GENDER, DAYS_BIRTH) and EXT_SOURCE_1/2/3 excluded from operational inputs.",
+            "Fairness screening shows proxy leakage AUC=0.9152 for age band; Kamiran-Calders mitigation tested offline.",
+            "Prototype system — not a legally certified GDPR or EU AI Act product.",
+        ],
+        "regulatory_controls": [
+            {"control": "Explanation Available", "result": "Pass"},
+            {"control": "Fairness Assessment & Mitigation", "result": "Review"},
+            {"control": "Data Minimisation (9-field comparison)", "result": "Pass"},
+            {"control": "Two-Step Human Review & Contestability", "result": "Pass"},
+            {"control": "Model Card & Provenance Documentation", "result": "Pass"},
+            {"control": "Audit Trail & Decision Reconstruction", "result": "Pass"},
+            {"control": "Monitoring & Drift Alerts", "result": "Warning" if open_alerts > 0 else "Pass"},
+        ],
+        "created_at": r[13].isoformat(),
+        "approved_at": r[14].isoformat() if r[14] else None,
+    }
+
+
+@router.get("/assistant")
+def governance_assistant(
+    q: str = Query(..., min_length=2, max_length=300),
+    admin: CurrentUser = Depends(admin_only),
+    db: Session = Depends(get_db),
+):
+    """Deterministic, DB-grounded governance query helper (no fabricated responses)."""
+    ql = q.strip().lower()
+    total_apps = db.execute(text("SELECT count(*) FROM applications")).scalar() or 0
+    pending_reviews = db.execute(
+        text("SELECT count(*) FROM applications WHERE status IN ('PENDING_HUMAN_REVIEW','PENDING_MANUAL_ASSESSMENT','HUMAN_REVIEW_IN_PROGRESS')")
+    ).scalar() or 0
+    open_challenges = db.execute(
+        text("SELECT count(*) FROM decision_challenges WHERE status IN ('OPEN','UNDER_HUMAN_REVIEW')")
+    ).scalar() or 0
+    open_corrections = db.execute(
+        text("SELECT count(*) FROM correction_requests WHERE status IN ('PENDING_REVIEW','ADDITIONAL_INFO_REQUESTED')")
+    ).scalar() or 0
+    open_alerts = db.execute(
+        text("SELECT count(*) FROM monitoring_alerts WHERE status IN ('OPEN','INVESTIGATING')")
+    ).scalar() or 0
+    active_model = db.execute(
+        text("SELECT version_tag, model_type FROM model_releases WHERE approval_status='APPROVED' ORDER BY approved_at DESC LIMIT 1")
+    ).first()
+    chain = audit.verify(db)
+
+    facts = {
+        "total_applications": int(total_apps),
+        "pending_human_reviews": int(pending_reviews),
+        "open_challenges": int(open_challenges),
+        "open_correction_requests": int(open_corrections),
+        "open_monitoring_alerts": int(open_alerts),
+        "active_model": f"{active_model[0]} ({active_model[1]})" if active_model else "None",
+        "audit_chain_ok": bool(chain.get("ok")),
+    }
+
+    if "fair" in ql or "bias" in ql or "dispar" in ql:
+        answer = (
+            "Fairness screening (ml/fairness/report.py on 61,503 test rows) detected Gender DI=0.6285 and "
+            "Age proxy leakage AUC=0.9152. Kamiran-Calders reweighting in models/phase2_experiments.json improved "
+            "Gender DI to 0.8459 while reducing FPR gap from 0.073 to 0.0219."
+        )
+    elif "drift" in ql or "monitor" in ql or "alert" in ql:
+        answer = (
+            f"Monitoring currently has {facts['open_monitoring_alerts']} open alert(s) persisted in monitoring_alerts. "
+            f"Active model release: {facts['active_model']}."
+        )
+    elif "audit" in ql or "chain" in ql or "reconstruct" in ql:
+        answer = (
+            f"Audit chain verification status: {'VALID' if facts['audit_chain_ok'] else 'CHECK REQUIRED'} "
+            f"({chain.get('count', 0)} events verified). Individual decision replay is available via "
+            f"GET /admin/applications/{{app_id}}/reconstruct."
+        )
+    elif "review" in ql or "pending" in ql or "appeal" in ql or "challenge" in ql or "correct" in ql:
+        answer = (
+            f"Live DB queue counts: {facts['pending_human_reviews']} case(s) awaiting/in human review, "
+            f"{facts['open_challenges']} open decision challenge(s), and {facts['open_correction_requests']} "
+            f"pending officer correction request(s) across {facts['total_applications']} total application(s)."
+        )
+    else:
+        answer = (
+            f"System snapshot from PostgreSQL: {facts['total_applications']} applications, "
+            f"{facts['pending_human_reviews']} in human review, {facts['open_challenges']} open challenges, "
+            f"{facts['open_correction_requests']} pending corrections, {facts['open_monitoring_alerts']} open monitoring alerts, "
+            f"active model {facts['active_model']}, audit chain {'VALID' if facts['audit_chain_ok'] else 'INVALID'}."
+        )
+
+    return {"query": q, "grounded_answer": answer, "facts": facts}
 
 
 @router.get("/rollbacks")

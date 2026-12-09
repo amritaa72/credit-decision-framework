@@ -1,10 +1,10 @@
 /**
- * ApplicationStatus page — shows current state, policy/system version history, and prior loan notice.
+ * ApplicationStatus page — immutable submission view, policy/system version history, and prior-loan tracking.
  */
 import { useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { applicantApi } from '../../api/client'
-import { BankHeader } from '../../components/BankHeader'
+import { AppShell } from '../../components/AppShell'
 import { StatusBadge } from '../../components/StatusBadge'
 import { VersionHistoryPanel } from '../../components/VersionHistoryPanel'
 import type { Application, ApplicationVersion } from '../../types'
@@ -84,56 +84,57 @@ export default function ApplicationStatus() {
     }
   }
 
-  if (error && !app) return (
-    <div className="min-h-screen bg-[#F4F6F9]">
-      <BankHeader />
-      <div className="max-w-4xl mx-auto p-6 text-red-600">{error}</div>
-    </div>
-  )
-  if (!app) return (
-    <div className="min-h-screen bg-[#F4F6F9]">
-      <BankHeader />
-      <div className="max-w-4xl mx-auto p-6 text-slate-500">Loading application…</div>
-    </div>
-  )
+  if (error && !app) {
+    return (
+      <AppShell title="Application Detail">
+        <p className="text-rose-300 text-sm">{error}</p>
+      </AppShell>
+    )
+  }
+  if (!app) {
+    return (
+      <AppShell title="Application Detail">
+        <p className="text-[#B2B5CA] text-sm">Loading application…</p>
+      </AppShell>
+    )
+  }
 
   return (
-    <div className="min-h-screen bg-[#F4F6F9]">
-      <BankHeader />
-      <main className="max-w-4xl mx-auto p-6 space-y-5">
-        <Link to="/dashboard" className="text-sm font-medium text-[#004C8F] hover:underline">
+    <AppShell title="Application Detail" subtitle={app.id}>
+      <div className="max-w-4xl space-y-5">
+        <Link to="/dashboard" className="text-xs font-semibold text-[#3B5BFD] hover:underline">
           ← Back to My Applications
         </Link>
 
-        <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
+        <div className="bg-[#0B102B] rounded-2xl border border-[#1B268E]/50 p-6 space-y-4">
           <div className="flex flex-wrap justify-between items-start gap-4">
             <div>
-              <h1 className="text-xl font-bold text-slate-900 mb-1">Application Detail</h1>
-              <p className="text-xs text-slate-400 font-mono break-all">{app.id}</p>
+              <h2 className="text-lg font-bold text-[#F5F6FC]">Credit Application Record</h2>
+              <p className="text-xs text-[#646BA2] font-mono break-all mt-0.5">{app.id}</p>
             </div>
             <StatusBadge status={app.status} />
           </div>
 
-          <dl className="mt-5 grid grid-cols-2 sm:grid-cols-3 gap-4 border-t border-slate-100 pt-4 text-sm">
+          <dl className="grid grid-cols-2 sm:grid-cols-3 gap-4 border-t border-[#1B268E]/35 pt-4 text-sm">
             <div>
-              <dt className="text-xs text-slate-500 uppercase">Created</dt>
-              <dd className="text-slate-800 font-medium mt-0.5">{new Date(app.created_at).toLocaleString()}</dd>
+              <dt className="text-[11px] text-[#646BA2] uppercase font-semibold">Created</dt>
+              <dd className="text-[#F5F6FC] font-medium mt-0.5">{new Date(app.created_at).toLocaleString()}</dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-500 uppercase">Schema</dt>
-              <dd className="text-slate-800 font-mono text-xs mt-1">{app.feature_schema_version}</dd>
+              <dt className="text-[11px] text-[#646BA2] uppercase font-semibold">Schema</dt>
+              <dd className="text-[#B2B5CA] font-mono text-xs mt-1">{app.feature_schema_version}</dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-500 uppercase">Policy / System Version</dt>
-              <dd className="text-[#004C8F] font-bold mt-0.5">v{app.data_version}</dd>
+              <dt className="text-[11px] text-[#646BA2] uppercase font-semibold">Policy / System Version</dt>
+              <dd className="text-[#3B5BFD] font-bold mt-0.5">v{app.data_version}</dd>
             </div>
           </dl>
 
           {app.loan_history && (app.loan_history.has_prior_loan || app.loan_history.has_prior_applications) && (
-            <div className={`mt-4 rounded-lg border px-4 py-3 text-xs ${
+            <div className={`rounded-xl border px-4 py-3 text-xs ${
               app.loan_history.has_prior_loan
-                ? 'bg-amber-50 border-amber-200 text-amber-900'
-                : 'bg-blue-50 border-blue-200 text-[#004C8F]'
+                ? 'bg-amber-950/40 border-amber-700/50 text-amber-200'
+                : 'bg-[#131C58]/60 border-[#0D17E7]/50 text-[#B2B5CA]'
             }`}>
               <p className="font-semibold">
                 {app.loan_history.has_prior_loan
@@ -143,14 +144,14 @@ export default function ApplicationStatus() {
             </div>
           )}
 
-          {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+          {error && <p className="text-sm text-rose-300">{error}</p>}
 
-          <div className="mt-5 flex gap-3 flex-wrap items-center">
+          <div className="flex gap-3 flex-wrap items-center">
             {app.status === 'DRAFT' && (
               <button
                 onClick={handleSubmit}
                 disabled={submitting}
-                className="bg-[#004C8F] text-white px-5 py-2 rounded-md text-sm font-semibold hover:bg-[#00386B] disabled:opacity-50"
+                className="bg-gradient-to-r from-[#0D17E7] to-[#1B268E] text-white px-5 py-2 rounded-xl text-xs font-semibold hover:opacity-95 disabled:opacity-50"
               >
                 {submitting ? 'Submitting…' : 'Submit Application'}
               </button>
@@ -158,99 +159,88 @@ export default function ApplicationStatus() {
             {EXPLAINED_STATES.has(app.status) && (
               <Link
                 to={`/applications/${app.id}/explanation`}
-                className="bg-purple-700 text-white px-5 py-2 rounded-md text-sm font-semibold hover:bg-purple-800"
+                className="bg-violet-700 hover:bg-violet-600 text-white px-5 py-2 rounded-xl text-xs font-semibold"
               >
-                View Explanation
+                View Explanation, What-Ifs &amp; Appeals
               </Link>
             )}
             <Link
               to="/apply"
-              className="border border-[#004C8F] text-[#004C8F] px-4 py-2 rounded-md text-sm font-semibold hover:bg-blue-50"
+              className="border border-[#1B268E] bg-[#131C58]/50 text-[#F5F6FC] px-4 py-2 rounded-xl text-xs font-semibold hover:bg-[#131C58]"
             >
               + Apply for Another Loan
             </Link>
           </div>
-          <p className="mt-2 text-xs text-slate-500">
-            Submitted applications are immutable under Policy Version v{app.data_version}. To request additional credit, submit a new loan application under a new ID.
+          <p className="text-xs text-[#646BA2]">
+            Submitted applications are immutable under Policy v{app.data_version}. If any field is inaccurate, submit an officer-reviewed correction request on the Explanation &amp; Appeals page.
           </p>
 
           {app.note && (
-            <p className="mt-4 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-3 py-2">
+            <p className="text-xs text-amber-200 bg-amber-950/35 border border-amber-700/40 rounded-lg px-3 py-2">
               {app.note}
             </p>
           )}
         </div>
 
-        {/* AI Prototype Risk Estimate Summary (reflected automatically after submission) */}
         {app.model_assessment && (
-          <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-2">
+          <div className="bg-[#0B102B] rounded-2xl border border-[#1B268E]/50 p-5 space-y-3">
             <div className="flex flex-wrap justify-between items-center gap-2">
-              <h2 className="text-base font-bold text-slate-900">
-                AI Prototype Risk Assessment
-              </h2>
+              <h2 className="text-sm font-bold text-[#F5F6FC]">AI Prototype Risk Assessment</h2>
               <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
                 app.model_assessment.predicted_class === 1
-                  ? 'bg-rose-100 text-[#ED1C24]'
-                  : 'bg-emerald-100 text-emerald-800'
+                  ? 'bg-rose-950 text-rose-300 border border-rose-700/60'
+                  : 'bg-emerald-950 text-emerald-300 border border-emerald-700/60'
               }`}>
                 {app.model_assessment.predicted_class === 1
                   ? 'Flagged Higher Risk (Pending Human Review)'
                   : 'Lower Risk Estimate (Pending Human Review)'}
               </span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs bg-slate-50 border border-slate-200 rounded-lg p-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs bg-[#050610]/70 border border-[#1B268E]/40 rounded-xl p-3.5">
               <div>
-                <span className="text-slate-500 block">Estimated Risk Score</span>
-                <strong className="font-mono text-sm text-slate-900">
+                <span className="text-[#646BA2] block">Estimated Risk Score</span>
+                <strong className="font-mono text-sm text-[#F5F6FC]">
                   {(app.model_assessment.probability * 100).toFixed(2)}%
                 </strong>
               </div>
               <div>
-                <span className="text-slate-500 block">Policy Threshold</span>
-                <strong className="font-mono text-sm text-slate-900">
+                <span className="text-[#646BA2] block">Policy Threshold</span>
+                <strong className="font-mono text-sm text-[#F5F6FC]">
                   {(app.model_assessment.threshold_used * 100).toFixed(2)}%
                 </strong>
               </div>
               <div>
-                <span className="text-slate-500 block">Assessed At</span>
-                <strong className="text-slate-800">
+                <span className="text-[#646BA2] block">Assessed At</span>
+                <strong className="text-[#B2B5CA]">
                   {new Date(app.model_assessment.assessed_at).toLocaleString()}
                 </strong>
               </div>
             </div>
-            <p className="text-xs text-slate-500">
-              Note: This AI risk estimate is advisory only. A human credit officer records the binding lending decision. Click{' '}
-              <Link to={`/applications/${app.id}/explanation`} className="text-[#004C8F] font-semibold hover:underline">
-                View Explanation &amp; Challenge
-              </Link>{' '}
-              for policy checks and to request human review if unsatisfied.
-            </p>
           </div>
         )}
 
-        {/* Final Human Officer Decision (when OUTCOME_RECORDED) */}
         {app.outcome && (
-          <div className={`rounded-xl border p-5 shadow-sm space-y-2 ${
+          <div className={`rounded-2xl border p-5 space-y-2 ${
             app.outcome.decision === 'APPROVED'
-              ? 'bg-emerald-50 border-emerald-300'
+              ? 'bg-emerald-950/35 border-emerald-700/60'
               : app.outcome.decision === 'DECLINED'
-                ? 'bg-rose-50 border-rose-300'
-                : 'bg-amber-50 border-amber-300'
+                ? 'bg-rose-950/35 border-rose-700/60'
+                : 'bg-amber-950/35 border-amber-700/60'
           }`}>
             <div className="flex flex-wrap justify-between items-center gap-2">
-              <h2 className="text-base font-bold text-slate-900">
+              <h2 className="text-base font-bold text-[#F5F6FC]">
                 Final Officer Lending Decision: {app.outcome.decision}
               </h2>
-              <span className="text-xs text-slate-600">
+              <span className="text-xs text-[#B2B5CA]">
                 Recorded {new Date(app.outcome.recorded_at).toLocaleString()}
               </span>
             </div>
-            <p className="text-sm text-slate-800">{app.outcome.rationale}</p>
+            <p className="text-sm text-[#F5F6FC]">{app.outcome.rationale}</p>
           </div>
         )}
 
         {versions.length > 0 && <VersionHistoryPanel versions={versions} />}
-      </main>
-    </div>
+      </div>
+    </AppShell>
   )
 }

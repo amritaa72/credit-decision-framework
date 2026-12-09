@@ -1,10 +1,12 @@
 /**
- * Login page — HDFC-inspired split banking portal (login + applicant-only self-reg).
+ * Login page — NeuroBank-inspired dark-navy split portal with custom vector crest.
  */
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { Lock, ShieldCheck, Sparkles } from 'lucide-react'
 import { authApi } from '../api/client'
+import { BrandLogo } from '../components/AppShell'
 import { useAuth } from '../context/AuthContext'
 import type { Role } from '../types'
 
@@ -47,58 +49,64 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F4F6F9]">
-      <div className="h-1.5 bg-[#ED1C24]" />
+    <div className="min-h-screen flex flex-col bg-[#050610] text-[#F5F6FC]">
+      <div className="h-1 bg-gradient-to-r from-[#0D17E7] via-[#3B5BFD] to-[#131C58]" />
       <div className="flex-1 flex items-center justify-center p-6">
-        <div className="w-full max-w-4xl bg-white rounded-xl shadow-lg border border-slate-200 overflow-hidden grid md:grid-cols-12">
-          {/* Left brand panel */}
-          <div className="md:col-span-5 bg-[#004C8F] text-white p-8 flex flex-col justify-between">
-            <div className="space-y-4">
+        <div className="w-full max-w-4xl bg-[#0B102B] rounded-2xl shadow-2xl shadow-black/60 border border-[#1B268E]/50 overflow-hidden grid md:grid-cols-12">
+          {/* Left dark-navy brand panel */}
+          <div className="md:col-span-5 bg-gradient-to-br from-[#131C58] via-[#0B102B] to-[#050610] border-r border-[#1B268E]/40 p-8 flex flex-col justify-between">
+            <div className="space-y-5">
               <div className="flex items-center gap-3">
-                <svg width="34" height="34" viewBox="0 0 28 28" aria-hidden="true">
-                  <rect width="28" height="28" rx="4" fill="#ED1C24" />
-                  <rect x="6" y="6" width="6" height="6" fill="#FFFFFF" />
-                  <rect x="16" y="6" width="6" height="6" fill="#FFFFFF" />
-                  <rect x="6" y="16" width="6" height="6" fill="#FFFFFF" />
-                  <rect x="16" y="16" width="6" height="6" fill="#004C8F" />
-                </svg>
+                <BrandLogo />
                 <div>
-                  <h1 className="text-lg font-bold leading-tight">Credit Decision Framework</h1>
-                  <p className="text-xs text-blue-100">Retail Credit &amp; Underwriting Portal</p>
+                  <h1 className="text-lg font-bold leading-tight text-[#F5F6FC]">Credit Governance</h1>
+                  <p className="text-xs text-[#B2B5CA]">Explainable &amp; Auditable Lending</p>
                 </div>
               </div>
 
-              <div className="pt-4 space-y-3 text-sm text-blue-50">
-                <div className="border-l-2 border-[#ED1C24] pl-3">
-                  <p className="font-semibold text-white">Immutable Applications</p>
-                  <p className="text-xs text-blue-100/90">Every submission and decision is preserved as a tamper-evident audit record.</p>
+              <div className="pt-3 space-y-4 text-sm">
+                <div className="border-l-2 border-[#0D17E7] pl-3">
+                  <p className="font-semibold text-[#F5F6FC] flex items-center gap-1.5">
+                    <Lock size={14} className="text-[#3B5BFD]" /> Immutable Records
+                  </p>
+                  <p className="text-xs text-[#B2B5CA] mt-0.5">
+                    Submissions are preserved intact; corrections require officer approval as version n+1.
+                  </p>
                 </div>
-                <div className="border-l-2 border-blue-300/60 pl-3">
-                  <p className="font-semibold text-white">Explainable Risk Estimates</p>
-                  <p className="text-xs text-blue-100/90">Calibrated ML estimates paired with SHAP attributions for officers.</p>
+                <div className="border-l-2 border-[#1B268E] pl-3">
+                  <p className="font-semibold text-[#F5F6FC] flex items-center gap-1.5">
+                    <Sparkles size={14} className="text-[#3B5BFD]" /> Transparent XAI &amp; What-Ifs
+                  </p>
+                  <p className="text-xs text-[#B2B5CA] mt-0.5">
+                    Calibrated risk estimates paired with SHAP attributions and actionable counterfactuals.
+                  </p>
                 </div>
-                <div className="border-l-2 border-blue-300/60 pl-3">
-                  <p className="font-semibold text-white">Two-Step Human Review</p>
-                  <p className="text-xs text-blue-100/90">Officers record an independent assessment before viewing model outputs.</p>
+                <div className="border-l-2 border-[#1B268E] pl-3">
+                  <p className="font-semibold text-[#F5F6FC] flex items-center gap-1.5">
+                    <ShieldCheck size={14} className="text-[#3B5BFD]" /> Two-Step Review &amp; Replay
+                  </p>
+                  <p className="text-xs text-[#B2B5CA] mt-0.5">
+                    Independent officer assessment before model reveal, HMAC audit chain &amp; decision replay.
+                  </p>
                 </div>
               </div>
             </div>
 
-            <p className="mt-8 text-[11px] bg-[#00386B] border border-white/15 rounded px-3 py-2 text-blue-100">
-              ⚠ Prototype system — produces statistical risk estimates, not production lending decisions.
+            <p className="mt-8 text-[11px] bg-[#050610]/65 border border-[#1B268E]/60 rounded-xl px-3 py-2.5 text-[#B2B5CA]">
+              ⚠ Prototype system — produces statistical risk estimates, not legally certified GDPR or lending decisions.
             </p>
           </div>
 
           {/* Right auth form */}
           <div className="md:col-span-7 p-8 flex flex-col justify-center">
-            <h2 className="text-xl font-bold text-slate-900 mb-1">
-              {mode === 'login' ? 'Sign in to your account' : 'Register applicant account'}
+            <h2 className="text-xl font-bold text-[#F5F6FC] mb-1">
+              {mode === 'login' ? 'Sign in to your workspace' : 'Register applicant account'}
             </h2>
-            <p className="text-xs text-slate-500 mb-6">
-              Access your credit applications or the underwriting workbench.
+            <p className="text-xs text-[#B2B5CA] mb-6">
+              Access the customer portal, officer underwriting workbench, or governance console.
             </p>
 
-            <div className="flex border-b border-slate-200 mb-6">
+            <div className="flex border-b border-[#1B268E]/50 mb-6">
               {(['login', 'register'] as const).map((m) => (
                 <button
                   key={m}
@@ -106,8 +114,8 @@ export default function Login() {
                   onClick={() => { setMode(m); setError(null) }}
                   className={`flex-1 pb-2.5 text-sm font-semibold border-b-2 transition-colors ${
                     mode === m
-                      ? 'border-[#004C8F] text-[#004C8F]'
-                      : 'border-transparent text-slate-500 hover:text-slate-700'
+                      ? 'border-[#0D17E7] text-[#F5F6FC]'
+                      : 'border-transparent text-[#646BA2] hover:text-[#B2B5CA]'
                   }`}
                 >
                   {m === 'login' ? 'Log In' : 'New Applicant'}
@@ -117,7 +125,7 @@ export default function Login() {
 
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1">
+                <label className="block text-xs font-semibold uppercase tracking-wide text-[#B2B5CA] mb-1.5">
                   Email Address
                 </label>
                 <input
@@ -125,12 +133,12 @@ export default function Login() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#004C8F] focus:border-[#004C8F]"
+                  className="w-full bg-[#050610] border border-[#1B268E]/70 text-[#F5F6FC] rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#0D17E7]"
                   placeholder="name@example.com"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1">
+                <label className="block text-xs font-semibold uppercase tracking-wide text-[#B2B5CA] mb-1.5">
                   Password
                 </label>
                 <input
@@ -138,15 +146,15 @@ export default function Login() {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#004C8F] focus:border-[#004C8F]"
+                  className="w-full bg-[#050610] border border-[#1B268E]/70 text-[#F5F6FC] rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#0D17E7]"
                   placeholder="••••••••••••"
                 />
               </div>
               {error && (
-                <div className={`rounded px-3 py-2 text-xs font-medium ${
+                <div className={`rounded-xl px-3.5 py-2.5 text-xs font-medium border ${
                   error.includes('successfully')
-                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    : 'bg-red-50 text-red-700 border border-red-200'
+                    ? 'bg-emerald-950/60 text-emerald-300 border-emerald-700/60'
+                    : 'bg-rose-950/60 text-rose-300 border-rose-700/60'
                 }`}>
                   {error}
                 </div>
@@ -154,15 +162,15 @@ export default function Login() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full bg-[#004C8F] text-white py-2.5 rounded-md font-semibold text-sm hover:bg-[#00386B] disabled:opacity-50 transition-colors"
+                className="w-full bg-gradient-to-r from-[#0D17E7] to-[#1B268E] text-white py-2.5 rounded-xl font-semibold text-sm hover:opacity-95 disabled:opacity-50 shadow-lg shadow-[#0D17E7]/25 transition-all"
               >
                 {loading ? 'Please wait…' : mode === 'login' ? 'Log In Securely' : 'Create Applicant Account'}
               </button>
             </form>
 
             {mode === 'register' && (
-              <p className="mt-4 text-xs text-slate-500 text-center">
-                Self-registration creates an applicant account only. Officers are provisioned by an administrator.
+              <p className="mt-4 text-xs text-[#646BA2] text-center">
+                Self-registration creates an applicant account only. Officers and auditors are provisioned by an administrator.
               </p>
             )}
           </div>

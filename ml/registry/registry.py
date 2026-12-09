@@ -122,45 +122,12 @@ class VersionMismatchError(Exception):
     pass
 
 
-def load_approved_model(db: Session) -> tuple[Any, dict]:
-    """
-    Load the most recently APPROVED model release.
-
-    1. Queries for the latest approved, non-retired release.
-    2. Verifies artefact SHA-256 BEFORE loading (joblib/pickle can exec code).
-    3. Verifies feature_schema_version and preprocessing_version match constants.
-    4. Returns (pipeline, release_metadata).
-
-    Raises:
-        ModelUnavailableError: if no approved model exists. Caller must NOT fabricate
-                               a prediction — route application to PENDING_MANUAL_ASSESSMENT.
-        ChecksumMismatchError: artefact tampered or corrupted. Do not load.
-        VersionMismatchError: model was trained with a different schema/preprocessing.
-    """
-    row = db.execute(text("""
-        SELECT id, artefact_path, artefact_sha256, feature_schema_version,
-               preprocessing_version, model_type, metrics, version_tag,
-               shap_background_path, ref_prediction_hash
-        FROM model_releases
-        WHERE approval_status = 'APPROVED'
-        ORDER BY approved_at DESC
-        LIMIT 1
-    """)).first()
-
-    if row is None:
-        raise ModelUnavailableError(
-            "No approved model found in registry. "
-            "A model must be explicitly approved before it can produce predictions. "
-            "Route application to PENDING_MANUAL_ASSESSMENT."
-        )
-
+def _verify_and_load_release(row) -> tuple[Any, dict]:
     release_id, artefact_path, stored_sha, schema_ver, prep_ver, model_type, \
         metrics, version_tag, shap_bg_path, ref_hash = row
 
-    # ── Checksum verification (before ANY file read) ──────────────────────────
     path = Path(artefact_path)
     if not path.is_absolute() and not path.exists():
-        # Resolve relative to repo root when invoked from backend/ cwd
         repo_path = Path(__file__).resolve().parents[2] / path
         if repo_path.exists():
             path = repo_path
@@ -177,7 +144,6 @@ def load_approved_model(db: Session) -> tuple[Any, dict]:
             "File may have been tampered with or corrupted. Do not load."
         )
 
-    # ── Version compatibility ──────────────────────────────────────────────────
     if schema_ver != FEATURE_SCHEMA_VERSION:
         raise VersionMismatchError(
             f"Model was trained with feature schema '{schema_ver}', "
@@ -191,9 +157,7 @@ def load_approved_model(db: Session) -> tuple[Any, dict]:
             "Retrain with the current preprocessing pipeline."
         )
 
-    # ── Load ──────────────────────────────────────────────────────────────────
     pipeline = joblib.load(path)
-
     metadata = {
         "release_id": str(release_id),
         "version_tag": version_tag,
@@ -205,6 +169,44 @@ def load_approved_model(db: Session) -> tuple[Any, dict]:
         "reference_prediction_hash": ref_hash,
     }
     return pipeline, metadata
+
+
+def load_approved_model(db: Session) -> tuple[Any, dict]:
+    """Load the most recently APPROVED model release."""
+    row = db.execute(text("""
+        SELECT id, artefact_path, artefact_sha256, feature_schema_version,
+               preprocessing_version, model_type, metrics, version_tag,
+               shap_background_path, ref_prediction_hash
+        FROM model_releases
+        WHERE approval_status = 'APPROVED'
+        ORDER BY approved_at DESC
+        LIMIT 1
+    """)).first()
+
+    if row is None:
+        raise ModelUnavailableError(
+            "No approved model found in registry. "
+            "A model must be explicitly approved before it can produce predictions. "
+            "Route application to PENDING_MANUAL_ASSESSMENT."
+        )
+    return _verify_and_load_release(row)
+
+
+def load_model_release_by_id(db: Session, release_id: str) -> tuple[Any, dict]:
+    """Load a specific historical model release by UUID (verifying SHA-256 checksum)."""
+    row = db.execute(
+        text("""
+            SELECT id, artefact_path, artefact_sha256, feature_schema_version,
+                   preprocessing_version, model_type, metrics, version_tag,
+                   shap_background_path, ref_prediction_hash
+            FROM model_releases
+            WHERE id = :i
+        """),
+        {"i": release_id},
+    ).first()
+    if row is None:
+        raise ModelUnavailableError(f"Model release {release_id} not found.")
+    return _verify_and_load_release(row)
 
 
 # ── Reference prediction reproduction ─────────────────────────────────────────

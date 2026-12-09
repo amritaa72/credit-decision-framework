@@ -130,6 +130,22 @@ export interface DecisionReconstruction {
     decision: string | null
     outcome_references_assessment: boolean
   }
+  current_model_comparison?: {
+    model_release_tag: string
+    probability: number
+    predicted_class: number
+    threshold_used: number
+    differs_from_recorded: boolean
+  } | null
+  prediction_history?: Array<{
+    id: string
+    evaluation_type: string
+    data_version_no: number
+    model_release_tag: string
+    probability: number
+    predicted_class: number
+    created_at: string
+  }>
 }
 
 export interface DriftFeatureRow {
@@ -187,6 +203,39 @@ export interface MonitoringSummary {
       before: Record<string, number>
       after: Record<string, number>
     }
+    model_comparison_4?: Array<{
+      model: string
+      feature_count: number
+      accuracy: number
+      precision: number
+      recall: number
+      f1: number
+      roc_auc: number
+      pr_auc: number
+      brier_score: number
+      threshold: number
+      tp: number
+      fp: number
+      fn: number
+      tn: number
+    }>
+    proxy_ablation?: Array<{
+      experiment: string
+      feature_count: number
+      roc_auc: number
+      pr_auc: number
+      disparate_impact_M_F: number
+      fpr_gap: number
+    }>
+    global_feature_importance?: Array<{ field: string; importance: number }>
+    chronological_batches_simulated?: Array<{
+      window: string
+      simulated: boolean
+      score_psi: number
+      credit_psi: number
+      mean_risk_pct: number
+      status: string
+    }>
     explanation_stability?: {
       n_samples: number
       perturbation_pct: number
@@ -200,7 +249,80 @@ export interface MonitoringSummary {
     scored_applications: number
     outcomes: Record<string, number>
     challenges: Record<string, number>
+    open_alerts?: number
   }
+}
+
+export interface CorrectionRequestItem {
+  id: string
+  application_id: string
+  original_version_no: number
+  challenge_id: string | null
+  applicant_ref?: string
+  field_name: string
+  original_value: unknown
+  proposed_value: unknown
+  reason: string
+  evidence_ref: string | null
+  status: 'PENDING_REVIEW' | 'ADDITIONAL_INFO_REQUESTED' | 'APPROVED' | 'REJECTED'
+  officer_notes: string | null
+  new_version_no: number | null
+  created_at: string
+  decided_at: string | null
+  app_status?: ApplicationStatus
+}
+
+export interface PrivacyRequestItem {
+  id: string
+  user_ref: string
+  application_id: string | null
+  request_type: 'DATA_ACCESS' | 'RECTIFICATION' | 'DELETION' | 'RETENTION_REVIEW'
+  reason: string
+  status: 'OPEN' | 'IN_REVIEW' | 'FULFILLED' | 'RETAINED_FOR_LEGAL_EVIDENCE' | 'REJECTED'
+  handler_notes: string | null
+  created_at: string
+  resolved_at: string | null
+}
+
+export interface MonitoringAlertItem {
+  id: string
+  batch_id: string
+  severity: 'WARN' | 'ALERT'
+  metric_name: string
+  observed_value: number | null
+  threshold_value: number | null
+  message: string
+  status: 'OPEN' | 'INVESTIGATING' | 'RESOLVED' | 'REMEDIATION_REQUIRED'
+  reviewer_notes: string | null
+  created_at: string
+  resolved_at: string | null
+  batch_label: string
+  simulated: boolean
+  model_version: string | null
+}
+
+export interface AuditEventItem {
+  i: number
+  ts: string
+  role: string
+  action: string
+  entity_type: string
+  entity_id: string | null
+  payload: Record<string, unknown>
+}
+
+export interface ModelReleaseCardSummary {
+  id: string
+  version_tag: string
+  model_type: string
+  approval_status: string
+  feature_schema_version: string
+  preprocessing_version: string
+  artefact_sha256: string
+  metrics: Record<string, unknown>
+  code_commit: string | null
+  created_at: string
+  approved_at: string | null
 }
 
 export interface PolicyCheckItem {

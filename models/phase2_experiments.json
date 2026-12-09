@@ -78,6 +78,197 @@
       "fnr_gap": 0.0744
     }
   },
+  "model_comparison_4": [
+    {
+      "model": "LogisticRegression (Calibrated)",
+      "feature_count": 27,
+      "accuracy": 0.8051,
+      "precision": 0.1656,
+      "recall": 0.3505,
+      "f1": 0.225,
+      "roc_auc": 0.6667,
+      "pr_auc": 0.149,
+      "brier_score": 0.072,
+      "threshold": 0.1146,
+      "tp": 1740,
+      "fp": 8765,
+      "fn": 3225,
+      "tn": 47773
+    },
+    {
+      "model": "DecisionTree (Calibrated)",
+      "feature_count": 27,
+      "accuracy": 0.7474,
+      "precision": 0.142,
+      "recall": 0.4222,
+      "f1": 0.2125,
+      "roc_auc": 0.6454,
+      "pr_auc": 0.1347,
+      "brier_score": 0.0725,
+      "threshold": 0.1091,
+      "tp": 2096,
+      "fp": 12666,
+      "fn": 2869,
+      "tn": 43872
+    },
+    {
+      "model": "RandomForest (Calibrated)",
+      "feature_count": 27,
+      "accuracy": 0.7536,
+      "precision": 0.1492,
+      "recall": 0.4367,
+      "f1": 0.2225,
+      "roc_auc": 0.6665,
+      "pr_auc": 0.1549,
+      "brier_score": 0.0718,
+      "threshold": 0.1145,
+      "tp": 2168,
+      "fp": 12358,
+      "fn": 2797,
+      "tn": 44180
+    },
+    {
+      "model": "HistGradientBoosting (Selected Operational)",
+      "feature_count": 27,
+      "accuracy": 0.8089,
+      "precision": 0.1755,
+      "recall": 0.3698,
+      "f1": 0.238,
+      "roc_auc": 0.6824,
+      "pr_auc": 0.1644,
+      "brier_score": 0.0714,
+      "threshold": 0.1189,
+      "tp": 1836,
+      "fp": 8626,
+      "fn": 3129,
+      "tn": 47912
+    }
+  ],
+  "proxy_ablation": [
+    {
+      "experiment": "Original Operational Model (27 fields)",
+      "feature_count": 27,
+      "roc_auc": 0.6824,
+      "pr_auc": 0.1644,
+      "disparate_impact_M_F": 0.6285,
+      "fpr_gap": 0.073
+    },
+    {
+      "experiment": "Without Location Features",
+      "feature_count": 24,
+      "roc_auc": 0.6748,
+      "pr_auc": 0.1585,
+      "disparate_impact_M_F": 0.6295,
+      "fpr_gap": 0.0903
+    },
+    {
+      "experiment": "Without Employment Features",
+      "feature_count": 24,
+      "roc_auc": 0.6729,
+      "pr_auc": 0.1559,
+      "disparate_impact_M_F": 0.7899,
+      "fpr_gap": 0.0426
+    },
+    {
+      "experiment": "Minimised Feature Set (Top-9 L10)",
+      "feature_count": 9,
+      "roc_auc": 0.6638,
+      "pr_auc": 0.1491,
+      "selection_rate_M": 0.3297,
+      "selection_rate_F": 0.2193,
+      "disparate_impact_M_F": 0.6652,
+      "fpr_M": 0.3057,
+      "fpr_F": 0.2054,
+      "fpr_gap": 0.1003,
+      "fnr_M": 0.4584,
+      "fnr_F": 0.5959,
+      "fnr_gap": 0.1375
+    }
+  ],
+  "global_feature_importance": [
+    {
+      "field": "DAYS_EMPLOYED",
+      "importance": 0.158
+    },
+    {
+      "field": "CREDIT_GOODS_RATIO",
+      "importance": 0.0953
+    },
+    {
+      "field": "NAME_EDUCATION_TYPE",
+      "importance": 0.09
+    },
+    {
+      "field": "AMT_GOODS_PRICE",
+      "importance": 0.0857
+    },
+    {
+      "field": "NAME_INCOME_TYPE",
+      "importance": 0.0646
+    },
+    {
+      "field": "AMT_CREDIT",
+      "importance": 0.0595
+    },
+    {
+      "field": "DAYS_ID_PUBLISH",
+      "importance": 0.0536
+    },
+    {
+      "field": "REGION_RATING_CLIENT",
+      "importance": 0.0493
+    },
+    {
+      "field": "AMT_ANNUITY",
+      "importance": 0.0471
+    },
+    {
+      "field": "OCCUPATION_TYPE",
+      "importance": 0.0456
+    },
+    {
+      "field": "ORGANIZATION_TYPE",
+      "importance": 0.0427
+    },
+    {
+      "field": "NAME_CONTRACT_TYPE",
+      "importance": 0.0323
+    }
+  ],
+  "chronological_batches_simulated": [
+    {
+      "window": "Month 1 (Baseline)",
+      "simulated": true,
+      "score_psi": 0.0,
+      "credit_psi": 0.0,
+      "mean_risk_pct": 7.85,
+      "status": "OK"
+    },
+    {
+      "window": "Month 2 (Normal Batch)",
+      "simulated": true,
+      "score_psi": 0.1228,
+      "credit_psi": 0.0906,
+      "mean_risk_pct": 8.66,
+      "status": "OK"
+    },
+    {
+      "window": "Month 3 (Income Shock)",
+      "simulated": true,
+      "score_psi": 0.2908,
+      "credit_psi": 0.3045,
+      "mean_risk_pct": 10.03,
+      "status": "ALERT"
+    },
+    {
+      "window": "Month 4 (Macro Stress)",
+      "simulated": true,
+      "score_psi": 1.0514,
+      "credit_psi": 0.6286,
+      "mean_risk_pct": 12.95,
+      "status": "ALERT"
+    }
+  ],
   "explanation_stability": {
     "n_samples": 20,
     "perturbation_pct": 0.02,

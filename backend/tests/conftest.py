@@ -68,6 +68,7 @@ def fresh_db():
     owner = create_engine(os.environ["OWNER_DATABASE_URL"])
     with owner.begin() as c:
         c.execute(text("DROP TABLE IF EXISTS "
+                       "monitoring_alerts, monitoring_batches, privacy_requests, correction_requests, "
                        "banking_policy_versions, rollback_proposals, decision_challenges, "
                        "model_output_views, outcomes, officer_assessments, notifications, "
                        "explanations, model_predictions, model_releases, "

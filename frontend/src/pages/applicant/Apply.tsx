@@ -10,7 +10,7 @@ import { useEffect, useState, useId } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { applicantApi } from '../../api/client'
-import { BankHeader } from '../../components/BankHeader'
+import { AppShell } from '../../components/AppShell'
 import type { Application } from '../../types'
 
 type SelectOption = { value: string; label: string }
@@ -341,29 +341,28 @@ export default function Apply() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F4F6F9]">
-      <BankHeader />
-      <main className="max-w-4xl mx-auto p-6 space-y-6">
+    <AppShell
+      title="New Credit Application"
+      subtitle="Home Credit operational schema (operational-v1) — protected attributes excluded"
+    >
+      <div className="max-w-4xl space-y-6">
         <div className="flex flex-wrap justify-between items-center gap-3">
-          <div>
-            <Link to="/dashboard" className="text-sm font-medium text-[#004C8F] hover:underline">
-              ← Back to My Applications
-            </Link>
-            <h1 className="text-2xl font-bold text-slate-900 mt-1">New Credit Application</h1>
-          </div>
-          <span className="px-2.5 py-1 rounded bg-blue-50 border border-blue-200 text-[#004C8F] text-xs font-mono">
+          <Link to="/dashboard" className="text-xs font-semibold text-[#3B5BFD] hover:underline">
+            ← Back to My Applications
+          </Link>
+          <span className="px-2.5 py-1 rounded-full bg-[#131C58] border border-[#1B268E] text-[#B2B5CA] text-xs font-mono">
             operational-v1
           </span>
         </div>
 
-        <div className="rounded-md bg-amber-50 border border-amber-300 p-3 text-sm text-amber-900">
+        <div className="rounded-xl bg-amber-950/40 border border-amber-600/40 p-3.5 text-xs text-amber-200">
           <strong>⚠ Prototype system</strong> — Do not submit real personal data.
           All fields correspond to the Home Credit operational feature schema (v1).
           Protected attributes (gender, age) are never collected.
         </div>
 
         {(priorAppsCount > 0 || priorLoansCount > 0) && (
-          <div className="rounded-md bg-blue-50 border border-blue-200 p-3 text-sm text-[#004C8F]">
+          <div className="rounded-xl bg-[#131C58]/60 border border-[#0D17E7]/60 p-3.5 text-xs text-[#F5F6FC]">
             <strong>Returning Borrower Notice:</strong>{' '}
             {priorLoansCount > 0
               ? `You currently hold ${priorLoansCount} approved loan(s) across ${priorAppsCount} prior application(s). `
@@ -372,7 +371,7 @@ export default function Apply() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-6">
+        <form onSubmit={handleSubmit} className="bg-[#0B102B] rounded-2xl border border-[#1B268E]/50 p-6 space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {FIELDS.map((f) => {
               const val = values[f.name] ?? ''
@@ -385,7 +384,7 @@ export default function Apply() {
 
               return (
                 <div key={f.name}>
-                  <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1" htmlFor={`${uid}-${f.name}`}>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wide text-[#B2B5CA] mb-1.5" htmlFor={`${uid}-${f.name}`}>
                     {f.label}
                   </label>
                   {f.type === 'select' ? (
@@ -393,7 +392,7 @@ export default function Apply() {
                       id={`${uid}-${f.name}`}
                       value={val}
                       onChange={(e) => set(f.name, e.target.value)}
-                      className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#004C8F] focus:border-[#004C8F]"
+                      className="w-full border border-[#1B268E]/70 rounded-xl px-3 py-2 text-sm bg-[#050610] text-[#F5F6FC] focus:outline-none focus:ring-2 focus:ring-[#0D17E7]"
                     >
                       <option value="">Select…</option>
                       {f.options!.map((o) => (
@@ -411,17 +410,17 @@ export default function Apply() {
                       max={f.max}
                       value={val}
                       onChange={(e) => set(f.name, e.target.value)}
-                      className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#004C8F] focus:border-[#004C8F]"
+                      className="w-full border border-[#1B268E]/70 rounded-xl px-3 py-2 text-sm bg-[#050610] text-[#F5F6FC] focus:outline-none focus:ring-2 focus:ring-[#0D17E7]"
                     />
                   )}
                   {convertedDays !== null && (
-                    <p className="text-[11px] text-[#004C8F] font-mono mt-1">
+                    <p className="text-[11px] text-[#3B5BFD] font-mono mt-1">
                       Model input: {convertedDays} days
                     </p>
                   )}
-                  {f.hint && <p className="text-xs text-slate-400 mt-1">{f.hint}</p>}
+                  {f.hint && <p className="text-xs text-[#646BA2] mt-1">{f.hint}</p>}
                   {errors[f.name] && (
-                    <p className="text-xs text-red-600 mt-1 font-medium">{errors[f.name]}</p>
+                    <p className="text-xs text-rose-400 mt-1 font-medium">{errors[f.name]}</p>
                   )}
                 </div>
               )
@@ -429,30 +428,30 @@ export default function Apply() {
           </div>
 
           {submitError && (
-            <div className="rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700">
+            <div className="rounded-xl bg-rose-950/60 border border-rose-700/60 p-3 text-sm text-rose-200">
               {submitError}
             </div>
           )}
 
-          <div className="pt-4 border-t border-slate-200 flex flex-wrap justify-end gap-3">
+          <div className="pt-4 border-t border-[#1B268E]/40 flex flex-wrap justify-end gap-3">
             <button
               type="button"
               disabled={loading}
               onClick={() => submitForm(false)}
-              className="border border-[#004C8F] text-[#004C8F] px-5 py-2.5 rounded-md font-semibold text-sm hover:bg-blue-50 disabled:opacity-50 transition-colors"
+              className="border border-[#1B268E] bg-[#131C58]/50 text-[#F5F6FC] px-5 py-2.5 rounded-xl font-semibold text-sm hover:bg-[#131C58] disabled:opacity-50 transition-colors"
             >
               Save as Draft
             </button>
             <button
               type="submit"
               disabled={loading}
-              className="bg-[#004C8F] text-white px-6 py-2.5 rounded-md font-semibold text-sm hover:bg-[#00386B] disabled:opacity-50 transition-colors"
+              className="bg-gradient-to-r from-[#0D17E7] to-[#1B268E] text-white px-6 py-2.5 rounded-xl font-semibold text-sm hover:opacity-95 disabled:opacity-50 transition-all shadow-lg shadow-[#0D17E7]/25"
             >
               {loading ? 'Submitting…' : 'Submit Application Now →'}
             </button>
           </div>
         </form>
-      </main>
-    </div>
+      </div>
+    </AppShell>
   )
 }

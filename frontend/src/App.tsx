@@ -24,8 +24,11 @@ import Notifications from './pages/applicant/Notifications'
 import OfficerQueue from './pages/officer/Queue'
 import ApplicationReview from './pages/officer/ApplicationReview'
 import Governance from './pages/admin/Governance'
+import AuditExplorer from './pages/AuditExplorer'
+import ModelRegistry from './pages/ModelRegistry'
 import Monitoring from './pages/Monitoring'
 import Policies from './pages/Policies'
+import Privacy from './pages/Privacy'
 
 function RootRedirect() {
   const { auth } = useAuth()
@@ -81,8 +84,20 @@ export default function App() {
               path="/admin"
               element={<ProtectedRoute requiredRole="admin"><Governance /></ProtectedRoute>}
             />
+            <Route
+              path="/models"
+              element={<ProtectedRoute requiredRole="admin"><ModelRegistry /></ProtectedRoute>}
+            />
+            <Route
+              path="/audit"
+              element={<ProtectedRoute requiredRole="admin"><AuditExplorer /></ProtectedRoute>}
+            />
 
-            {/* Shared Officer / Admin Monitoring & Periodic Policy Archive */}
+            {/* Shared / Role-Controlled Governance & Privacy routes */}
+            <Route
+              path="/privacy"
+              element={<ProtectedRoute allowedRoles={['applicant', 'officer', 'admin']}><Privacy /></ProtectedRoute>}
+            />
             <Route
               path="/monitoring"
               element={<ProtectedRoute allowedRoles={['officer', 'admin']}><Monitoring /></ProtectedRoute>}
